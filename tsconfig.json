@@ -46,6 +46,7 @@
     "scripts",
     "vite.config.ts",
     "drizzle.config.ts",
-    "tests"
+    "tests",
+    "pinterest-bot"
   ]
 }

@@ -63,10 +63,10 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
       <span className="muted">ترتیب‌بندی:</span>
       {SORTS.map(([k,l])=><button key={k} className={sort===k?'chosen':''} onClick={()=>setSort(k)}>{l}</button>)}
       {canManage&&<button className="primary" disabled={busy} onClick={()=>setAdding(!adding)} style={{marginRight:'auto'}}><Plus size={16}/> افزودن لینک پینترست</button>}
-      {canManage&&<button className="secondary" disabled={busy||!bot?.configured} onClick={fetchNew}>جستجوی ایده‌های جدید</button>}
+      {canManage&&bot?.configured&&<button className="secondary" disabled={busy} onClick={fetchNew}>جستجوی ایده‌های جدید (Pixabay)</button>}
     </div>
-    {canManage&&bot&&!bot.configured&&<div className="ideanote">ربات خودکار غیرفعال است. برای فعال‌سازی، کلید رایگان Pixabay را در متغیر <b dir="ltr">PIXABAY_API_KEY</b> در Railway بگذارید.</div>}
-    {canManage&&bot?.last&&<div className="ideanote">آخرین اجرای ربات: {day(bot.last.at)} — {fa(bot.last.added)} مورد اضافه شد{bot.last.error?' (خطا: '+bot.last.error+')':''}</div>}
+    {canManage&&bot?.pinterest&&<div className="ideanote">آخرین اجرای ربات پینترست: {day(bot.pinterest.at)} — {fa(bot.pinterest.checked)} پین بررسی شد، {fa(bot.pinterest.sent)} مورد اضافه شد{bot.pinterest.blocked?' (پینترست دسترسی را مسدود کرد)':''}{bot.pinterest.error?' (خطا: '+bot.pinterest.error+')':''}{bot.pinterest.checked>0&&!bot.pinterest.statsFound?' — آمار پین‌ها خوانده نشد':''}</div>}
+    {canManage&&bot?.configured&&bot?.last&&<div className="ideanote">آخرین اجرای ربات: {day(bot.last.at)} — {fa(bot.last.added)} مورد اضافه شد{bot.last.error?' (خطا: '+bot.last.error+')':''}</div>}
     {error&&<div className="error">{error}</div>}
     {info&&<div className="ideanote">{info}</div>}
     {adding&&<form className="panel ideaform" onSubmit={add}>
@@ -81,7 +81,7 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
       <img src={'/api/ideas/image?id='+encodeURIComponent(i.id)} loading="lazy" alt={i.title||'ایده تبلیغاتی'}/>
       <div className="ideabody">
         {i.title&&<b dir="auto">{i.title}</b>}
-        <small>{(CATS.find(c=>c[0]===i.category)||['',''])[1]?(CATS.find(c=>c[0]===i.category) as string[])[1]+' · ':''}{i.source==='pixabay'?'بازدید '+fa(i.views)+' · لایک '+fa(i.likes)+' · دانلود '+fa(i.downloads):'افزوده‌شده دستی'} · {day(i.created_at)}</small>
+        <small>{(CATS.find(c=>c[0]===i.category)||['',''])[1]?(CATS.find(c=>c[0]===i.category) as string[])[1]+' · ':''}{i.source==='pixabay'?'بازدید '+fa(i.views)+' · لایک '+fa(i.likes)+' · دانلود '+fa(i.downloads):i.source==='pinterest'?'ذخیره '+fa(i.saves)+' · واکنش '+fa(i.likes)+' · نظر '+fa(i.comments):'افزوده‌شده دستی'} · {day(i.created_at)}</small>
         <a href={i.post_url} target="_blank" rel="noopener noreferrer" className="ideaLink"><ExternalLink size={14}/> مشاهده پست</a>
         {i.status==='used'&&<span className="usedtag"><Check size={13}/> استفاده‌شده توسط {i.used_by_name||'—'} · {day(i.used_at)}</span>}
         <div className="ideabtns">

@@ -1,6 +1,7 @@
 import { env } from "../../../lib/server-env";
 import { member } from "../../../lib/members";
 import { sameOrigin } from "../../../lib/same-origin";
+import { sniffImage } from "../../../lib/image";
 import { botConfigured, botState, runIdeasBot } from "../../../lib/ideas-bot";
 
 export const dynamic = "force-dynamic";
@@ -23,23 +24,17 @@ async function active() {
   return u;
 }
 
-function sniff(b: Uint8Array) {
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
-  if (b.length > 12 && String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP") return "image/webp";
-  return null;
-}
-
 export async function GET() {
   try {
     const u = await active();
     const rows = (
       await q(
-        "SELECT i.id,i.source,i.post_url,i.title,i.views,i.likes,i.downloads,i.category,i.status,i.used_at,i.created_at,x.name used_by_name FROM ideas i LEFT JOIN users x ON x.id=i.used_by WHERE i.hidden=0 ORDER BY i.created_at DESC LIMIT 500"
+        "SELECT i.id,i.source,i.post_url,i.title,i.views,i.likes,i.downloads,i.saves,i.comments,i.category,i.status,i.used_at,i.created_at,x.name used_by_name FROM ideas i LEFT JOIN users x ON x.id=i.used_by WHERE i.hidden=0 ORDER BY i.created_at DESC LIMIT 500"
       ).all()
     ).results;
     const st = botState();
-    return Response.json({ ideas: rows, canManage: canManage(u), bot: { configured: botConfigured(), running: st.running, last: st.last } });
+    const rep: any = await q("SELECT value FROM idea_meta WHERE key='pinterest_report'").first();
+    return Response.json({ ideas: rows, canManage: canManage(u), bot: { configured: botConfigured(), running: st.running, last: st.last, pinterest: rep ? JSON.parse(rep.value) : null } });
   } catch (e) {
     return fail(e);
   }
@@ -57,7 +52,7 @@ export async function POST(req: Request) {
       const file = fd.get("file");
       if (!(file instanceof File) || file.size < 1 || file.size > 10 * 1024 * 1024) throw Error("invalid");
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const mime = sniff(bytes);
+      const mime = sniffImage(bytes);
       if (!mime) throw Error("invalid");
       const link = new URL(String(fd.get("url") || "").trim());
       if (!/^https?:$/.test(link.protocol)) throw Error("invalid");

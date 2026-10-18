@@ -1,0 +1,75 @@
+// Pure helpers (no browser needed) so they can be tested on their own.
+
+/** Parse config/ideas-keywords.txt -> { bag:[...], shoe:[...], hat:[...], watch:[...] } */
+export function parseKeywords(text) {
+  const out = { bag: [], shoe: [], hat: [], watch: [] };
+  let cat = "";
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = line.match(/^\[(\w+)\]$/);
+    if (m) { cat = m[1].toLowerCase(); continue; }
+    if (Object.hasOwn(out, cat)) for (const kw of line.split(",")) { const k = kw.trim().slice(0, 100); if (k && !out[cat].includes(k)) out[cat].push(k); }
+  }
+  return out;
+}
+
+/** Shuffle inside each category, then interleave so every run touches all four. */
+export function interleave(groups, rnd = Math.random) {
+  const lists = Object.entries(groups).map(([cat, kws]) => kws.map((kw) => ({ cat, kw })).sort(() => rnd() - 0.5));
+  const out = [];
+  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) out.push(l[i]);
+  return out;
+}
+
+/** Thumbnail URL (…/236x/…) -> full-size URL (…/originals/…). Only i.pinimg.com is accepted. */
+export function toOriginal(src) {
+  try {
+    const u = new URL(src);
+    if (u.hostname !== "i.pinimg.com") return null;
+    const p = u.pathname.replace(/^\/(?:\d+x\d*|\d+x)\//, "/originals/");
+    return p === u.pathname ? null : "https://i.pinimg.com" + p;
+  } catch { return null; }
+}
+
+/** The JSON object { ... } that encloses position `at` (simple brace matching). */
+function enclosing(html, at) {
+  let depth = 0, start = -1;
+  for (let i = at - 1; i >= Math.max(0, at - 200000); i--) {
+    const c = html[i];
+    if (c === "}") depth++;
+    else if (c === "{") { if (depth === 0) { start = i; break; } depth--; }
+  }
+  if (start < 0) return "";
+  depth = 0;
+  for (let i = start; i < Math.min(html.length, start + 400000); i++) {
+    const c = html[i];
+    if (c === "{") depth++;
+    else if (c === "}") { depth--; if (depth === 0) return html.slice(start, i + 1); }
+  }
+  return "";
+}
+
+/**
+ * Read saves / reactions / comments of the MAIN pin from the page's embedded JSON.
+ * A pin page also embeds related pins, so only the JSON object that has this pin's own id
+ * (and carries its counters) is used. Returns null for any number that cannot be found.
+ */
+export function extractStats(html, id) {
+  const re = new RegExp('"id"\\s*:\\s*"' + id + '"', "g");
+  let m, tries = 0;
+  while ((m = re.exec(html)) && tries++ < 20) {
+    const obj = enclosing(html, m.index);
+    if (!/"repin_count"|"saves"/.test(obj)) continue; // a reference stub, not the full pin
+    const num = (r) => { const x = obj.match(r); return x ? Number(x[1]) : null; };
+    let reactions = null;
+    const rc = obj.match(/"reaction_counts"\s*:\s*\{([^}]*)\}/);
+    if (rc) { reactions = 0; for (const n of rc[1].matchAll(/:\s*(\d+)/g)) reactions += Number(n[1]); }
+    return {
+      saves: num(/"repin_count"\s*:\s*(\d+)/) ?? num(/"saves"\s*:\s*(\d+)/),
+      reactions,
+      comments: num(/"comment_count"\s*:\s*(\d+)/),
+    };
+  }
+  return { saves: null, reactions: null, comments: null };
+}
