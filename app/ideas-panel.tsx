@@ -36,10 +36,6 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
     document.body.appendChild(a);a.click();a.remove();
   });
   const hide=(i:any)=>{if(confirm('این ایده حذف شود؟ دیگر هرگز نمایش داده نمی‌شود.'))run(async()=>{await post({action:'hide',id:i.id})})};
-  const fetchNew=()=>run(async()=>{
-    const d=await post({action:'fetch'});
-    setInfo(d.added+' ایده‌ی جدید اضافه شد (از '+d.checked+' نتیجه بررسی‌شده).');
-  });
   const add=(e:React.FormEvent<HTMLFormElement>)=>{
     e.preventDefault();const form=e.currentTarget;const fd=new FormData(form);
     run(async()=>{
@@ -63,10 +59,8 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
       <span className="muted">ترتیب‌بندی:</span>
       {SORTS.map(([k,l])=><button key={k} className={sort===k?'chosen':''} onClick={()=>setSort(k)}>{l}</button>)}
       {canManage&&<button className="primary" disabled={busy} onClick={()=>setAdding(!adding)} style={{marginRight:'auto'}}><Plus size={16}/> افزودن لینک پینترست</button>}
-      {canManage&&bot?.configured&&<button className="secondary" disabled={busy} onClick={fetchNew}>جستجوی ایده‌های جدید (Pixabay)</button>}
     </div>
     {canManage&&bot?.pinterest&&<div className="ideanote">آخرین اجرای ربات پینترست: {day(bot.pinterest.at)} — {fa(bot.pinterest.checked)} پین بررسی شد، {fa(bot.pinterest.sent)} مورد اضافه شد{bot.pinterest.blocked?' (پینترست دسترسی را مسدود کرد)':''}{bot.pinterest.error?' (خطا: '+bot.pinterest.error+')':''}{bot.pinterest.checked>0&&!bot.pinterest.statsFound?' — آمار پین‌ها خوانده نشد':''}</div>}
-    {canManage&&bot?.configured&&bot?.last&&<div className="ideanote">آخرین اجرای ربات: {day(bot.last.at)} — {fa(bot.last.added)} مورد اضافه شد{bot.last.error?' (خطا: '+bot.last.error+')':''}</div>}
     {error&&<div className="error">{error}</div>}
     {info&&<div className="ideanote">{info}</div>}
     {adding&&<form className="panel ideaform" onSubmit={add}>
@@ -76,12 +70,12 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
       <label>عکس با کیفیت (JPG، PNG یا WebP، حداکثر ۱۰ مگابایت)<input name="file" type="file" accept="image/jpeg,image/png,image/webp" required/></label>
       <button className="primary" disabled={busy}>ذخیره</button>
     </form>}
-    {loaded&&!sorted.length&&<div className="panel empty"><b>هنوز ایده‌ای وجود ندارد</b><span>{canManage?'با «جستجوی ایده‌های جدید» یا «افزودن لینک پینترست» شروع کنید.':'به‌زودی ایده‌های جدید اضافه می‌شود.'}</span></div>}
+    {loaded&&!sorted.length&&<div className="panel empty"><b>هنوز ایده‌ای وجود ندارد</b><span>{canManage?'ربات پینترست ایده‌ها را خودکار اضافه می‌کند؛ یا از «افزودن لینک پینترست» استفاده کنید.':'به‌زودی ایده‌های جدید اضافه می‌شود.'}</span></div>}
     <div className="ideas">{sorted.map(i=><div className={'panel idea'+(i.status==='used'?' used':'')} key={i.id}>
       <img src={'/api/ideas/image?id='+encodeURIComponent(i.id)} loading="lazy" alt={i.title||'ایده تبلیغاتی'}/>
       <div className="ideabody">
         {i.title&&<b dir="auto">{i.title}</b>}
-        <small>{(CATS.find(c=>c[0]===i.category)||['',''])[1]?(CATS.find(c=>c[0]===i.category) as string[])[1]+' · ':''}{i.source==='pixabay'?'بازدید '+fa(i.views)+' · لایک '+fa(i.likes)+' · دانلود '+fa(i.downloads):i.source==='pinterest'?'ذخیره '+fa(i.saves)+' · واکنش '+fa(i.likes)+' · نظر '+fa(i.comments):'افزوده‌شده دستی'} · {day(i.created_at)}</small>
+        <small>{(CATS.find(c=>c[0]===i.category)||['',''])[1]?(CATS.find(c=>c[0]===i.category) as string[])[1]+' · ':''}{i.source==='pinterest'?'ذخیره '+fa(i.saves)+' · واکنش '+fa(i.likes)+' · نظر '+fa(i.comments):'افزوده‌شده دستی'} · {day(i.created_at)}</small>
         <a href={i.post_url} target="_blank" rel="noopener noreferrer" className="ideaLink"><ExternalLink size={14}/> مشاهده پست</a>
         {i.status==='used'&&<span className="usedtag"><Check size={13}/> استفاده‌شده توسط {i.used_by_name||'—'} · {day(i.used_at)}</span>}
         <div className="ideabtns">

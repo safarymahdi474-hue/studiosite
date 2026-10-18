@@ -2,7 +2,6 @@ import { env } from "../../../lib/server-env";
 import { member } from "../../../lib/members";
 import { sameOrigin } from "../../../lib/same-origin";
 import { sniffImage } from "../../../lib/image";
-import { botConfigured, botState, runIdeasBot } from "../../../lib/ideas-bot";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +31,8 @@ export async function GET() {
         "SELECT i.id,i.source,i.post_url,i.title,i.views,i.likes,i.downloads,i.saves,i.comments,i.category,i.status,i.used_at,i.created_at,x.name used_by_name FROM ideas i LEFT JOIN users x ON x.id=i.used_by WHERE i.hidden=0 ORDER BY i.created_at DESC LIMIT 500"
       ).all()
     ).results;
-    const st = botState();
     const rep: any = await q("SELECT value FROM idea_meta WHERE key='pinterest_report'").first();
-    return Response.json({ ideas: rows, canManage: canManage(u), bot: { configured: botConfigured(), running: st.running, last: st.last, pinterest: rep ? JSON.parse(rep.value) : null } });
+    return Response.json({ ideas: rows, canManage: canManage(u), bot: { pinterest: rep ? JSON.parse(rep.value) : null } });
   } catch (e) {
     return fail(e);
   }
@@ -88,10 +86,6 @@ export async function POST(req: Request) {
       if (!canManage(u)) throw Error("403");
       await q("UPDATE ideas SET hidden=1 WHERE id=?", id).run();
       await env.BUCKET.delete(id); // row stays hidden, so the same post is never added again
-    } else if (b.action === "fetch") {
-      if (!canManage(u)) throw Error("403");
-      const r = await runIdeasBot();
-      return Response.json({ ok: !r.error, ...r });
     } else throw Error("invalid");
     return Response.json({ ok: true });
   } catch (e) {
