@@ -2,7 +2,7 @@
 // keeps rarely-saved pins, and sends image + link to the site's /api/ideas/import endpoint.
 import fs from "node:fs";
 import { chromium } from "playwright";
-import { parseKeywords, interleave, toOriginal, extractStats, extractPinIds } from "./lib.mjs";
+import { parseKeywords, interleave, toOriginal, extractStats, extractPinIds, normalizeCookies } from "./lib.mjs";
 
 const SITE = (process.env.SITE_URL || "").replace(/\/$/, "");
 const TOKEN = process.env.IDEAS_IMPORT_TOKEN || "";
@@ -97,12 +97,14 @@ async function clickDiscover(page, limit = 10) {
 }
 
 /** Returns the pin ids found on the search page. */
-async function collect(page, q) {
+async function collect(page, q, hasCookies) {
   await page.goto(`https://www.pinterest.com/search/pins/?q=${encodeURIComponent(q)}&rs=typed`, { waitUntil: "domcontentloaded", timeout: 45_000 });
   await page.waitForSelector('img[src*="pinimg.com"]', { timeout: 15_000 }).catch(() => {});
   await sleep(2000);
   if (isBlocked(page.url())) throw new Error("blocked");
   await dismissOverlays(page);
+  const gated = await page.evaluate(() => !!document.querySelector('[data-test-id="gated-pin-image"]') || /you are signed out/i.test(document.body?.innerText || ""));
+  if (gated) throw new Error(hasCookies ? "login-failed" : "gated");
   const ids = new Set();
   const grab = () => page.evaluate(() => {
     const out = new Set();
@@ -124,14 +126,19 @@ async function collect(page, q) {
 async function run() {
   const rep = { keywords: 0, pinsSeen: 0, checked: 0, statsFound: 0, sent: 0, blocked: false, error: "" };
   let browser;
-  let firstSearch = "", firstPin = "";
+  let firstSearch = "", firstPin = "", hasCookies = false;
   try {
     const groups = parseKeywords(fs.readFileSync("config/ideas-keywords.txt", "utf8"));
     const picks = interleave(groups).slice(0, KEYWORDS_PER_RUN);
     browser = await chromium.launch({ args: ["--no-sandbox"] });
     const ctx = await browser.newContext({ locale: "en-US", viewport: { width: 1366, height: 900 }, userAgent: UA });
     if (process.env.PINTEREST_COOKIES_JSON) {
-      try { await ctx.addCookies(JSON.parse(process.env.PINTEREST_COOKIES_JSON)); } catch { log("PINTEREST_COOKIES_JSON نامعتبر است و نادیده گرفته شد."); }
+      try {
+        const cookies = normalizeCookies(JSON.parse(process.env.PINTEREST_COOKIES_JSON));
+        await ctx.addCookies(cookies);
+        hasCookies = cookies.length > 0;
+        log("کوکی‌های پینترست بارگذاری شد:", cookies.length);
+      } catch { log("PINTEREST_COOKIES_JSON نامعتبر است و نادیده گرفته شد."); }
     }
     const page = await ctx.newPage();
 
@@ -139,7 +146,7 @@ async function run() {
       if (rep.checked >= MAX_PINS_PER_RUN) break;
       rep.keywords++;
       log("جستجو:", kw, `(${cat})`);
-      const { ids, how, seen } = await collect(page, kw);
+      const { ids, how, seen } = await collect(page, kw, hasCookies);
       log("  صفحه:", seen, `| روش پیدا کردن: ${how} | تعداد: ${ids.length}`);
       if (!firstSearch) firstSearch = seen;
       rep.pinsSeen += ids.length;
@@ -180,7 +187,10 @@ async function run() {
     if (!rep.pinsSeen) rep.error = "پینی دیده نشد: " + firstSearch;
     else if (rep.checked && !rep.statsFound) rep.error = "آمار خوانده نشد: " + firstPin;
   } catch (e) {
-    if (e.message === "blocked") rep.blocked = true; else rep.error = String(e.message || e).slice(0, 200);
+    if (e.message === "blocked") rep.blocked = true;
+    else if (e.message === "gated") rep.error = "پینترست پین‌ها را برای کاربر وارد‌نشده قفل می‌کند. متغیر PINTEREST_COOKIES_JSON را بگذارید.";
+    else if (e.message === "login-failed") rep.error = "کوکی‌های پینترست کار نکردند (منقضی یا نامعتبر). دوباره از حساب لاگین‌شده بگیرید.";
+    else rep.error = String(e.message || e).slice(0, 200);
     log("خطا:", rep.blocked ? "پینترست دسترسی را مسدود کرد" : rep.error);
   } finally {
     if (browser) await browser.close().catch(() => {});

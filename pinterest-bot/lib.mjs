@@ -94,3 +94,23 @@ export function extractPinIds(html) {
   }
   return [...ids];
 }
+
+/**
+ * Turns a browser cookie export (Cookie-Editor / EditThisCookie array, or Playwright storage state)
+ * into cookies Playwright accepts. Only pinterest cookies are kept.
+ */
+export function normalizeCookies(input) {
+  const list = Array.isArray(input) ? input : Array.isArray(input?.cookies) ? input.cookies : [];
+  const out = [];
+  for (const c of list) {
+    if (!c || typeof c.name !== "string" || typeof c.value !== "string" || !/pinterest\./i.test(String(c.domain || ""))) continue;
+    const ss = String(c.sameSite || "").toLowerCase();
+    const sameSite = ss === "no_restriction" || ss === "none" ? "None" : ss === "lax" ? "Lax" : ss === "strict" ? "Strict" : undefined;
+    const exp = Number(c.expirationDate ?? c.expires);
+    const cookie = { name: c.name, value: c.value, domain: c.domain, path: c.path || "/", httpOnly: !!c.httpOnly, secure: !!c.secure || sameSite === "None" };
+    if (sameSite) cookie.sameSite = sameSite;
+    if (Number.isFinite(exp) && exp > 0 && !c.session) cookie.expires = Math.floor(exp);
+    out.push(cookie);
+  }
+  return out;
+}
