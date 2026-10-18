@@ -1,5 +1,8 @@
 // Ad-idea bot: pulls fresh, low-popularity, high-resolution photos from Pixabay's official API
 // (real views/likes/downloads numbers, free commercial license) and stores them locally.
+// Search phrases come from config/ideas-keywords.txt (bags, shoes, hats, watches only).
+import fs from "node:fs";
+import path from "node:path";
 import { env } from "./server-env";
 
 type BotState = { running: boolean; last: null | { at: number; checked: number; added: number; error?: string } };
@@ -8,14 +11,37 @@ export const botState = (): BotState => (g.__ideasBot ||= { running: false, last
 export const botConfigured = () => !!process.env.PIXABAY_API_KEY;
 
 const num = (v: string | undefined, d: number) => (Number(v) > 0 ? Number(v) : d);
-// Only these four product types are collected: bags, shoes, hats, watches.
-const GROUPS: Record<string, string[]> = {
-  bag: ["handbag", "leather bag", "backpack", "tote bag"],
-  shoe: ["sneakers", "shoes", "boots", "high heels"],
-  hat: ["hat", "baseball cap", "beanie", "fedora"],
-  watch: ["wristwatch", "luxury watch", "smartwatch"],
-};
 const OK_MIME = ["image/jpeg", "image/png", "image/webp"];
+
+// Short term used when a long phrase finds nothing (and as the default if the file is missing).
+const BASE: Record<string, string> = { bag: "handbag", shoe: "sneakers", hat: "hat", watch: "wristwatch" };
+
+function loadKeywords(): Record<string, string[]> {
+  const out: Record<string, string[]> = { bag: [], shoe: [], hat: [], watch: [] };
+  try {
+    const text = fs.readFileSync(path.join(process.cwd(), "config", "ideas-keywords.txt"), "utf8");
+    let cat = "";
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      const m = line.match(/^\[(\w+)\]$/);
+      if (m) {
+        cat = m[1].toLowerCase();
+        continue;
+      }
+      if (Object.hasOwn(out, cat)) {
+        for (const kw of line.split(",")) {
+          const k = kw.trim().slice(0, 100);
+          if (k && !out[cat].includes(k)) out[cat].push(k);
+        }
+      }
+    }
+  } catch {
+    /* missing file: fall back to the base terms below */
+  }
+  for (const c of Object.keys(out)) if (!out[c].length) out[c] = [BASE[c]];
+  return out;
+}
 
 export async function runIdeasBot() {
   const key = process.env.PIXABAY_API_KEY;
@@ -30,23 +56,36 @@ export async function runIdeasBot() {
     const maxDownloads = num(process.env.IDEAS_MAX_DOWNLOADS, 400);
     const target = num(process.env.IDEAS_PER_RUN, 20);
     const deadline = Date.now() + 60_000;
-    const pairs = Object.entries(GROUPS)
-      .flatMap(([cat, kws]) => kws.map((kw) => [cat, kw] as const))
-      .sort(() => Math.random() - 0.5);
+
+    // Shuffle inside each category, then interleave so every run covers all four.
+    const lists = Object.entries(loadKeywords()).map(([cat, kws]) =>
+      kws.map((kw) => [cat, kw] as const).sort(() => Math.random() - 0.5)
+    );
+    const pairs: (readonly [string, string])[] = [];
+    for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) pairs.push(l[i]);
+
+    const search = async (q: string, page: number): Promise<any[]> => {
+      const url =
+        `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}` +
+        `&image_type=photo&order=latest&per_page=100&page=${page}&min_width=1600&safesearch=true`;
+      const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      if (!r.ok) throw new Error("http:" + r.status);
+      const j: any = await r.json();
+      return j.hits || [];
+    };
 
     for (const [cat, kw] of pairs) {
       if (res.added >= target || Date.now() > deadline) break;
       const page = 1 + Math.floor(Math.random() * 3);
-      const url =
-        `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(kw)}` +
-        `&image_type=photo&order=latest&per_page=100&page=${page}&min_width=1600&safesearch=true`;
-      const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-      if (!r.ok) {
-        res.error = `Pixabay پاسخ ${r.status} داد.`;
+      let hits: any[];
+      try {
+        hits = await search(kw, page);
+        if (!hits.length && kw !== BASE[cat]) hits = await search(BASE[cat], page);
+      } catch (e: any) {
+        res.error = String(e?.message).startsWith("http:") ? `Pixabay پاسخ ${String(e.message).slice(5)} داد.` : "خطا در ارتباط با Pixabay.";
         break;
       }
-      const j: any = await r.json();
-      for (const h of j.hits || []) {
+      for (const h of hits) {
         if (res.added >= target || Date.now() > deadline) break;
         res.checked++;
         try {

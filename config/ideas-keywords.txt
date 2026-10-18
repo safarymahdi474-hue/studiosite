@@ -1,0 +1,239 @@
+# کلمات کلیدی ربات ایده‌های تبلیغاتی (Pixabay)
+# هر دسته با عنوان [bag] ،[shoe] ،[hat] ،[watch] شروع می‌شود. کلمات را با ویرگول یا در خط‌های جدا بنویسید.
+# خطی که با # شروع شود نادیده گرفته می‌شود. بعد از ویرایش، فایل را دوباره روی GitHub آپلود کنید.
+# فقط این چهار دسته خوانده می‌شوند؛ هر عنوان دیگری (مثل [general]) نادیده گرفته می‌شود.
+
+[bag]
+bag advertising
+handbag commercial
+luxury bag campaign
+handbag photoshoot
+bag product photography
+creative bag advertisement
+handbag video ad
+bag commercial video
+cinematic bag commercial
+luxury handbag editorial
+minimalist bag photography
+designer bag campaign
+leather bag advertising
+handbag close up
+bag studio shoot
+handbag outdoor photoshoot
+bag product video
+creative handbag concepts
+surreal bag advertising
+artistic bag photography
+handbag cinematic shots
+bag transition video
+handbag slow motion
+bag macro photography
+handbag in nature
+floating handbag ad
+handbag motion graphics
+bag fashion campaign
+luxury leather goods advertising
+handbag aesthetic
+bag campaign inspiration
+creative product styling
+handbag reel ideas
+bag commercial cinematography
+luxury bag visual storytelling
+handbag stop motion
+bag unboxing commercial
+handbag detail shots
+dramatic bag lighting
+handbag advertisement ideas
+
+[shoe]
+sneaker advertising
+shoe commercial
+sneaker campaign
+footwear product photography
+sneaker video ad
+shoe commercial video
+creative sneaker advertisement
+luxury shoe campaign
+sneaker photoshoot
+sneaker product video
+cinematic sneaker commercial
+sneaker close up photography
+shoe macro photography
+sneaker slow motion
+sneaker transition video
+sports shoe advertising
+running shoe campaign
+streetwear sneaker campaign
+sneaker editorial photography
+floating sneaker photography
+surreal sneaker advertising
+shoe studio shoot
+sneaker outdoor photoshoot
+sneaker in motion
+shoe motion graphics
+sneaker stop motion
+sneaker rotation video
+sneaker detail shots
+shoe fashion campaign
+footwear campaign inspiration
+creative shoe styling
+sneaker reel ideas
+sneaker commercial cinematography
+dramatic shoe lighting
+sneaker shadow photography
+sneaker reflection photography
+sneaker splash photography
+futuristic sneaker ad
+sneaker launch campaign
+shoe advertisement ideas
+rhythmic sneaker edit
+beat sync product video
+360 sneaker product video
+sneaker visual effects
+shoe brand campaign
+
+[hat]
+hat advertising
+hat commercial
+cap advertising
+hat product photography
+cap product photography
+luxury hat campaign
+hat photoshoot
+cap commercial video
+hat video ad
+creative hat advertisement
+fashion hat editorial
+streetwear cap campaign
+baseball cap advertising
+designer hat photoshoot
+hat close up photography
+cap detail shots
+hat studio shoot
+hat outdoor photoshoot
+cinematic hat commercial
+hat slow motion
+cap transition video
+floating hat photography
+surreal hat advertising
+hat macro photography
+hat fashion campaign
+creative hat styling
+hat product video
+cap rotation video
+hat stop motion
+luxury hat editorial
+hat campaign inspiration
+dramatic hat lighting
+hat shadow photography
+hat reflection photography
+hat in motion
+artistic hat photography
+minimalist hat campaign
+hat lookbook
+hat reel ideas
+hat commercial cinematography
+headwear advertising
+headwear product photography
+cap launch campaign
+creative headwear campaign
+hat advertisement ideas
+
+[watch]
+watch advertising
+luxury watch commercial
+watch campaign
+watch product photography
+watch video ad
+cinematic watch commercial
+creative watch advertisement
+watch photoshoot
+luxury watch campaign
+watch close up photography
+watch macro photography
+watch detail shots
+watch studio shoot
+watch commercial video
+watch slow motion
+watch rotation video
+watch product animation
+floating watch advertising
+surreal watch photography
+watch underwater photography
+watch underwater commercial
+watch in motion
+watch reflection photography
+watch shadow photography
+dramatic watch lighting
+watch on wrist photoshoot
+watch wrist close up
+watch fashion editorial
+minimalist watch photography
+luxury watch editorial
+watch mechanism macro
+watch movement photography
+watch stop motion
+watch transition video
+watch motion graphics
+watch campaign inspiration
+premium watch branding
+futuristic watch commercial
+watch launch campaign
+watch reel ideas
+watch commercial cinematography
+watch product reveal
+watch unboxing commercial
+watch lifestyle campaign
+watch advertisement ideas
+
+[general]
+creative product advertising
+luxury product commercial
+cinematic product advertisement
+surreal product photography
+artistic product campaign
+experimental product photography
+high end product commercial
+premium brand campaign
+creative commercial direction
+product advertisement inspiration
+luxury product film
+product cinematography
+commercial film inspiration
+product storytelling
+conceptual product photography
+product photography ideas
+dramatic product reveal
+product reveal video
+product transformation video
+product transition ideas
+match cut commercial
+beat sync editing
+rhythmic product commercial
+fast cut product video
+10 second product ad
+short form commercial
+slow motion product commercial
+macro product video
+extreme close up product shots
+product spin video
+floating product commercial
+levitation product photography
+product in water commercial
+product in nature photography
+miniature set product photography
+surreal product world
+product shadow play
+reflective surface product photography
+product light painting
+studio lighting commercial
+luxury advertising aesthetic
+fashion film inspiration
+fashion product reel
+creative brand film
+stop motion product commercial
+seamless loop product video
+visual effects product advertising
+abstract product commercial
+editorial product campaign
+Pinterest advertising inspiration
