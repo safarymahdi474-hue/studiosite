@@ -2,7 +2,7 @@
 // keeps rarely-saved pins, and sends image + link to the site's /api/ideas/import endpoint.
 import fs from "node:fs";
 import { chromium } from "playwright";
-import { parseKeywords, interleave, toOriginal, extractStats } from "./lib.mjs";
+import { parseKeywords, interleave, toOriginal, extractStats, extractPinIds } from "./lib.mjs";
 
 const SITE = (process.env.SITE_URL || "").replace(/\/$/, "");
 const TOKEN = process.env.IDEAS_IMPORT_TOKEN || "";
@@ -53,25 +53,72 @@ async function dismissOverlays(page) {
   await page.getByRole("button", { name: /^(accept all|accept|got it|not now|close|agree)$/i }).first().click({ timeout: 1500 }).catch(() => {});
 }
 
+/** How the first big image is wrapped in the DOM (shown in the log when no pins are found). */
+async function domShape(page) {
+  try {
+    return await page.evaluate(() => {
+      const img = [...document.querySelectorAll('img[src*="pinimg.com"]')].find((i) => i.getBoundingClientRect().width >= 100);
+      if (!img) return "no big img";
+      const chain = [];
+      let el = img;
+      for (let i = 0; i < 6 && el; i++, el = el.parentElement) {
+        const attrs = [...el.attributes].filter((a) => /^(href|data-test-id|data-test-pin-id|role|aria-label|id)$/.test(a.name)).map((a) => a.name + "=" + String(a.value).slice(0, 40)).join(" ");
+        chain.push(el.tagName.toLowerCase() + "[" + attrs + "]");
+      }
+      return chain.join(" < ");
+    });
+  } catch { return "domShape failed"; }
+}
+
+/** Last resort: click the first big images and read the pin id from the URL that opens. */
+async function clickDiscover(page, limit = 10) {
+  const ids = new Set();
+  const url = page.url();
+  for (let i = 0; i < limit; i++) {
+    try {
+      const big = [];
+      for (const h of await page.$$('img[src*="pinimg.com"]')) {
+        if (await h.evaluate((el) => el.naturalWidth >= 150 && el.getBoundingClientRect().width >= 100)) big.push(h);
+      }
+      if (!big[i]) break;
+      await big[i].scrollIntoViewIfNeeded();
+      await big[i].click({ timeout: 4000 });
+      await page.waitForURL(/\/pin\/\d+/, { timeout: 6000 });
+      const m = page.url().match(/\/pin\/(\d{5,25})/);
+      if (m) ids.add(m[1]);
+      await page.goBack({ waitUntil: "domcontentloaded" });
+      await sleep(jitter(1500, 2500));
+      await page.waitForSelector('img[src*="pinimg.com"]', { timeout: 8000 }).catch(() => {});
+    } catch {
+      try { if (page.url() !== url) await page.goto(url, { waitUntil: "domcontentloaded" }); } catch {}
+    }
+  }
+  return [...ids];
+}
+
 /** Returns the pin ids found on the search page. */
 async function collect(page, q) {
   await page.goto(`https://www.pinterest.com/search/pins/?q=${encodeURIComponent(q)}&rs=typed`, { waitUntil: "domcontentloaded", timeout: 45_000 });
-  await page.waitForSelector('a[href*="/pin/"]', { timeout: 15_000 }).catch(() => {});
+  await page.waitForSelector('img[src*="pinimg.com"]', { timeout: 15_000 }).catch(() => {});
   await sleep(2000);
   if (isBlocked(page.url())) throw new Error("blocked");
   await dismissOverlays(page);
   const ids = new Set();
+  const grab = () => page.evaluate(() => {
+    const out = new Set();
+    for (const el of document.querySelectorAll("[data-test-pin-id]")) out.add(el.getAttribute("data-test-pin-id") || "");
+    for (const a of document.querySelectorAll('a[href*="/pin/"]')) { const m = (a.getAttribute("href") || "").match(/\/pin\/(\d{5,25})/); if (m) out.add(m[1]); }
+    return [...out];
+  });
   for (let i = 0; i < 8; i++) {
-    const hrefs = await page.evaluate(() => [...document.querySelectorAll('a[href*="/pin/"]')].map((a) => a.getAttribute("href") || ""));
-    for (const h of hrefs) { const m = h.match(/\/pin\/(\d{5,25})/); if (m) ids.add(m[1]); }
+    for (const id of await grab()) if (/^\d{5,25}$/.test(id)) ids.add(id);
     await page.mouse.wheel(0, 2500);
     await sleep(jitter(1500, 3000));
   }
-  if (!ids.size) {
-    const html = await page.content();
-    for (const m of html.matchAll(/\/pin\/(\d{8,25})/g)) ids.add(m[1]);
-  }
-  return { ids: [...ids], seen: await describe(page) };
+  let how = "dom";
+  if (!ids.size) { for (const id of extractPinIds(await page.content())) ids.add(id); how = "html"; }
+  if (!ids.size) { log("  ساختار صفحه:", await domShape(page)); for (const id of await clickDiscover(page)) ids.add(id); how = "click"; }
+  return { ids: [...ids], how, seen: await describe(page) };
 }
 
 async function run() {
@@ -92,8 +139,8 @@ async function run() {
       if (rep.checked >= MAX_PINS_PER_RUN) break;
       rep.keywords++;
       log("جستجو:", kw, `(${cat})`);
-      const { ids, seen } = await collect(page, kw);
-      log("  صفحه:", seen);
+      const { ids, how, seen } = await collect(page, kw);
+      log("  صفحه:", seen, `| روش پیدا کردن: ${how} | تعداد: ${ids.length}`);
       if (!firstSearch) firstSearch = seen;
       rep.pinsSeen += ids.length;
       const known = new Set();

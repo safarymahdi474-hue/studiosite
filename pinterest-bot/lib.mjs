@@ -74,3 +74,23 @@ export function extractStats(html, id) {
   }
   return { saves: null, reactions: null, comments: null };
 }
+
+/**
+ * Pin ids found anywhere in the page: /pin/<id> links, and embedded JSON objects of "type":"pin"
+ * (only the object's own top-level id, so nested ids such as the pinner's are ignored).
+ */
+export function extractPinIds(html) {
+  const ids = new Set();
+  for (const m of html.matchAll(/\/pin\/(\d{8,25})/g)) ids.add(m[1]);
+  let n = 0;
+  for (const m of html.matchAll(/"type"\s*:\s*"pin"/g)) {
+    if (n++ > 500) break;
+    const obj = enclosing(html, m.index);
+    if (!obj) continue;
+    let flat = obj.slice(1, -1), prev;
+    do { prev = flat; flat = flat.replace(/\{[^{}]*\}/g, '""'); } while (flat !== prev);
+    const id = flat.match(/"id"\s*:\s*"(\d{8,25})"/);
+    if (id) ids.add(id[1]);
+  }
+  return [...ids];
+}
