@@ -27,6 +27,7 @@ export function toOriginal(src) {
   try {
     const u = new URL(src);
     if (u.hostname !== "i.pinimg.com") return null;
+    if (u.pathname.startsWith("/originals/")) return "https://i.pinimg.com" + u.pathname;
     const p = u.pathname.replace(/^\/(?:\d+x\d*|\d+x)\//, "/originals/");
     return p === u.pathname ? null : "https://i.pinimg.com" + p;
   } catch { return null; }
