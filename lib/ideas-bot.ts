@@ -8,8 +8,13 @@ export const botState = (): BotState => (g.__ideasBot ||= { running: false, last
 export const botConfigured = () => !!process.env.PIXABAY_API_KEY;
 
 const num = (v: string | undefined, d: number) => (Number(v) > 0 ? Number(v) : d);
-const KEYWORDS =
-  "product photography,advertising,billboard,branding,packaging design,marketing campaign,perfume,watch,sneakers,jewelry,cosmetics,fashion editorial,food photography,beverage";
+// Only these four product types are collected: bags, shoes, hats, watches.
+const GROUPS: Record<string, string[]> = {
+  bag: ["handbag", "leather bag", "backpack", "tote bag"],
+  shoe: ["sneakers", "shoes", "boots", "high heels"],
+  hat: ["hat", "baseball cap", "beanie", "fedora"],
+  watch: ["wristwatch", "luxury watch", "smartwatch"],
+};
 const OK_MIME = ["image/jpeg", "image/png", "image/webp"];
 
 export async function runIdeasBot() {
@@ -25,13 +30,11 @@ export async function runIdeasBot() {
     const maxDownloads = num(process.env.IDEAS_MAX_DOWNLOADS, 400);
     const target = num(process.env.IDEAS_PER_RUN, 20);
     const deadline = Date.now() + 60_000;
-    const keywords = (process.env.IDEAS_KEYWORDS || KEYWORDS)
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
+    const pairs = Object.entries(GROUPS)
+      .flatMap(([cat, kws]) => kws.map((kw) => [cat, kw] as const))
       .sort(() => Math.random() - 0.5);
 
-    for (const kw of keywords) {
+    for (const [cat, kw] of pairs) {
       if (res.added >= target || Date.now() > deadline) break;
       const page = 1 + Math.floor(Math.random() * 3);
       const url =
@@ -60,9 +63,9 @@ export async function runIdeasBot() {
           await env.BUCKET.put(id, bytes);
           try {
             await env.DB.prepare(
-              "INSERT INTO ideas(id,source,source_id,post_url,title,views,likes,downloads,mime,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)"
+              "INSERT INTO ideas(id,source,source_id,post_url,title,views,likes,downloads,mime,category,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)"
             )
-              .bind(id, "pixabay", String(h.id), h.pageURL, String(h.tags || "").slice(0, 200), h.views, h.likes, h.downloads, mime, Date.now())
+              .bind(id, "pixabay", String(h.id), h.pageURL, String(h.tags || "").slice(0, 200), h.views, h.likes, h.downloads, mime, cat, Date.now())
               .run();
             res.added++;
           } catch {

@@ -4,10 +4,11 @@ import {Download,X,ExternalLink,Plus,Check} from 'lucide-react';
 
 const fa=(n:any)=>Number(n||0).toLocaleString('fa-IR');
 const day=(v:any)=>v?new Date(v).toLocaleDateString('fa-IR'):'—';
+const CATS:[string,string][]=[['bag','کیف'],['shoe','کفش'],['hat','کلاه'],['watch','ساعت']];
 const SORTS:[string,string][]=[['new','جدیدترین اضافه‌شده'],['used','استفاده‌شده'],['unused','استفاده‌نشده']];
 
 export default function IdeasPanel({canManage}:{canManage:boolean}){
-  const [ideas,setIdeas]=useState<any[]>([]),[bot,setBot]=useState<any>(null),[sort,setSort]=useState('new');
+  const [ideas,setIdeas]=useState<any[]>([]),[bot,setBot]=useState<any>(null),[sort,setSort]=useState('new'),[cat,setCat]=useState('all');
   const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[adding,setAdding]=useState(false);
   const [error,setError]=useState(''),[info,setInfo]=useState('');
 
@@ -49,11 +50,15 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
   };
 
   const used=(i:any)=>i.status==='used'?1:0;
-  const sorted=[...ideas].sort((a,b)=>sort==='new'?b.created_at-a.created_at
+  const sorted=ideas.filter(i=>cat==='all'||i.category===cat).sort((a,b)=>sort==='new'?b.created_at-a.created_at
     :sort==='used'?used(b)-used(a)||(b.used_at||0)-(a.used_at||0)||b.created_at-a.created_at
     :used(a)-used(b)||b.created_at-a.created_at);
 
   return <>
+    <div className="tabs">
+      <button className={cat==='all'?'chosen':''} onClick={()=>setCat('all')}>همه</button>
+      {CATS.map(([k,l])=><button key={k} className={cat===k?'chosen':''} onClick={()=>setCat(k)}>{l}</button>)}
+    </div>
     <div className="tabs">
       <span className="muted">ترتیب‌بندی:</span>
       {SORTS.map(([k,l])=><button key={k} className={sort===k?'chosen':''} onClick={()=>setSort(k)}>{l}</button>)}
@@ -66,6 +71,7 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
     {info&&<div className="ideanote">{info}</div>}
     {adding&&<form className="panel ideaform" onSubmit={add}>
       <label>لینک پست پینترست<input name="url" type="url" dir="ltr" required placeholder="https://www.pinterest.com/pin/..."/></label>
+      <label>دسته<select name="category" required defaultValue=""><option value="">انتخاب کنید</option>{CATS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
       <label>عنوان یا یادداشت (اختیاری)<input name="title" maxLength={200}/></label>
       <label>عکس با کیفیت (JPG، PNG یا WebP، حداکثر ۱۰ مگابایت)<input name="file" type="file" accept="image/jpeg,image/png,image/webp" required/></label>
       <button className="primary" disabled={busy}>ذخیره</button>
@@ -75,7 +81,7 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
       <img src={'/api/ideas/image?id='+encodeURIComponent(i.id)} loading="lazy" alt={i.title||'ایده تبلیغاتی'}/>
       <div className="ideabody">
         {i.title&&<b dir="auto">{i.title}</b>}
-        <small>{i.source==='pixabay'?'بازدید '+fa(i.views)+' · لایک '+fa(i.likes)+' · دانلود '+fa(i.downloads):'افزوده‌شده دستی'} · {day(i.created_at)}</small>
+        <small>{(CATS.find(c=>c[0]===i.category)||['',''])[1]?(CATS.find(c=>c[0]===i.category) as string[])[1]+' · ':''}{i.source==='pixabay'?'بازدید '+fa(i.views)+' · لایک '+fa(i.likes)+' · دانلود '+fa(i.downloads):'افزوده‌شده دستی'} · {day(i.created_at)}</small>
         <a href={i.post_url} target="_blank" rel="noopener noreferrer" className="ideaLink"><ExternalLink size={14}/> مشاهده پست</a>
         {i.status==='used'&&<span className="usedtag"><Check size={13}/> استفاده‌شده توسط {i.used_by_name||'—'} · {day(i.used_at)}</span>}
         <div className="ideabtns">

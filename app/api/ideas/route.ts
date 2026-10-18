@@ -35,7 +35,7 @@ export async function GET() {
     const u = await active();
     const rows = (
       await q(
-        "SELECT i.id,i.source,i.post_url,i.title,i.views,i.likes,i.downloads,i.status,i.used_at,i.created_at,x.name used_by_name FROM ideas i LEFT JOIN users x ON x.id=i.used_by WHERE i.hidden=0 ORDER BY i.created_at DESC LIMIT 500"
+        "SELECT i.id,i.source,i.post_url,i.title,i.views,i.likes,i.downloads,i.category,i.status,i.used_at,i.created_at,x.name used_by_name FROM ideas i LEFT JOIN users x ON x.id=i.used_by WHERE i.hidden=0 ORDER BY i.created_at DESC LIMIT 500"
       ).all()
     ).results;
     const st = botState();
@@ -63,6 +63,8 @@ export async function POST(req: Request) {
       if (!/^https?:$/.test(link.protocol)) throw Error("invalid");
       link.hash = "";
       if (/(^|\.)pinterest\./i.test(link.hostname)) link.search = "";
+      const category = String(fd.get("category") || "");
+      if (!["bag", "shoe", "hat", "watch"].includes(category)) throw Error("invalid");
       const title = String(fd.get("title") || "").trim().slice(0, 200);
       const sid = (link.hostname.toLowerCase() + link.pathname.replace(/\/$/, "") + link.search).slice(0, 500);
       if (await q("SELECT 1 x FROM ideas WHERE source='manual' AND source_id=?", sid).first()) throw Error("exists");
@@ -70,8 +72,8 @@ export async function POST(req: Request) {
       await env.BUCKET.put(id, bytes);
       try {
         await q(
-          "INSERT INTO ideas(id,source,source_id,post_url,title,mime,added_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
-          id, "manual", sid, link.toString(), title, mime, u.id, Date.now()
+          "INSERT INTO ideas(id,source,source_id,post_url,title,mime,category,added_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+          id, "manual", sid, link.toString(), title, mime, category, u.id, Date.now()
         ).run();
       } catch (e) {
         await env.BUCKET.delete(id);
