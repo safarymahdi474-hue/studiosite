@@ -14,11 +14,18 @@ const KEYWORDS_PER_RUN = num(process.env.KEYWORDS_PER_RUN, 6);
 const MAX_PINS_PER_RUN = num(process.env.MAX_PINS_PER_RUN, 40);
 const HOURS = num(process.env.IDEAS_INTERVAL_HOURS, 12);
 const ALLOW_UNKNOWN = process.env.ALLOW_UNKNOWN_STATS === "1";
+const RUN_MAX_MINUTES = num(process.env.RUN_MAX_MINUTES, 25);
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (a, b) => a + Math.random() * (b - a);
+const withTimeout = (p, ms, label) => {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error("timeout:" + label)), ms); })]).finally(() => clearTimeout(t));
+};
+// Skip heavy resources (videos autoplay on Pinterest) so the browser stays light.
+const blockHeavy = (page, types) => page.route("**/*", (route) => (types.includes(route.request().resourceType()) ? route.abort() : route.continue()));
 
 async function api(path, options = {}) {
   const r = await fetch(SITE + path, {
@@ -123,77 +130,126 @@ async function collect(page, q, hasCookies) {
   return { ids: [...ids], how, seen: await describe(page) };
 }
 
-async function run() {
-  const rep = { keywords: 0, pinsSeen: 0, checked: 0, statsFound: 0, sent: 0, blocked: false, error: "" };
-  let browser;
-  let firstSearch = "", firstPin = "", hasCookies = false;
-  try {
-    const groups = parseKeywords(fs.readFileSync("config/ideas-keywords.txt", "utf8"));
-    const picks = interleave(groups).slice(0, KEYWORDS_PER_RUN);
-    browser = await chromium.launch({ args: ["--no-sandbox"] });
-    const ctx = await browser.newContext({ locale: "en-US", viewport: { width: 1366, height: 900 }, userAgent: UA });
-    if (process.env.PINTEREST_COOKIES_JSON) {
-      try {
-        const cookies = normalizeCookies(JSON.parse(process.env.PINTEREST_COOKIES_JSON));
-        await ctx.addCookies(cookies);
-        hasCookies = cookies.length > 0;
-        log("کوکی‌های پینترست بارگذاری شد:", cookies.length);
-      } catch { log("PINTEREST_COOKIES_JSON نامعتبر است و نادیده گرفته شد."); }
-    }
-    const page = await ctx.newPage();
+let activeBrowser = null;
 
-    for (const { cat, kw } of picks) {
-      if (rep.checked >= MAX_PINS_PER_RUN) break;
-      rep.keywords++;
-      log("جستجو:", kw, `(${cat})`);
-      const { ids, how, seen } = await collect(page, kw, hasCookies);
-      log("  صفحه:", seen, `| روش پیدا کردن: ${how} | تعداد: ${ids.length}`);
-      if (!firstSearch) firstSearch = seen;
-      rep.pinsSeen += ids.length;
-      const known = new Set();
-      for (let i = 0; i < ids.length; i += 100) {
-        const r = await api("/api/ideas/import?ids=" + ids.slice(i, i + 100).join(","));
-        if (r.status === 401) throw new Error("IDEAS_IMPORT_TOKEN اشتباه است یا روی سایت تنظیم نشده.");
-        for (const k of r.body.known || []) known.add(k);
-      }
-      for (const id of ids.filter((x) => !known.has(x))) {
-        if (rep.checked >= MAX_PINS_PER_RUN) break;
-        await sleep(jitter(2500, 5000));
-        const resp = await page.goto(`https://www.pinterest.com/pin/${id}/`, { waitUntil: "domcontentloaded", timeout: 45_000 });
-        if ((resp && resp.status() === 429) || isBlocked(page.url())) throw new Error("blocked");
-        await sleep(2500);
-        rep.checked++;
-        const info = await page.evaluate(() => ({
-          og: document.querySelector('meta[property="og:image"]')?.content || "",
-          img: [...document.querySelectorAll('img[src*="i.pinimg.com"]')].map((i) => i.currentSrc || i.src).find((s) => /pinimg\.com\/(?:\d+x|originals)\//.test(s)) || "",
-          title: document.querySelector('meta[property="og:title"]')?.content || document.title || "",
-        }));
-        const st = extractStats(await page.content(), id);
-        log("پین", id, JSON.stringify(st));
-        if (!firstPin) firstPin = await describe(page);
-        if (st.saves !== null) rep.statsFound++;
-        const original = toOriginal(info.og) || toOriginal(info.img);
-        if (!original) { log("  عکس پیدا نشد:", id); continue; }
-        const unknown = st.saves === null;
-        const low = (st.saves ?? 0) <= MAX_SAVES && (st.reactions ?? 0) <= MAX_REACTIONS && (st.comments ?? 0) <= MAX_COMMENTS;
-        if (!low || (unknown && !ALLOW_UNKNOWN)) continue;
-        const r = await api("/api/ideas/import", {
-          method: "POST",
-          body: JSON.stringify({ pin_url: `https://www.pinterest.com/pin/${id}/`, image_urls: [original], title: info.title, category: cat, saves: st.saves, reactions: st.reactions, comments: st.comments }),
-        });
-        if (r.status === 201) { rep.sent++; log("ارسال شد:", id); } else log("رد شد:", id, r.status, r.body.error || "");
-      }
+async function closeBrowser() {
+  const b = activeBrowser;
+  activeBrowser = null;
+  if (!b) return;
+  let t;
+  await Promise.race([
+    b.close().catch(() => {}),
+    new Promise(() => { t = setTimeout(() => { log("بستن مرورگر گیر کرد؛ ری‌استارت سرویس"); process.exit(1); }, 15_000); }),
+  ]);
+  clearTimeout(t);
+}
+
+async function inspectPin(pp, id, wantDescribe) {
+  const resp = await pp.goto(`https://www.pinterest.com/pin/${id}/`, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  if ((resp && resp.status() === 429) || isBlocked(pp.url())) throw new Error("blocked");
+  await sleep(2500);
+  const info = await pp.evaluate(() => ({
+    og: document.querySelector('meta[property="og:image"]')?.content || "",
+    img: [...document.querySelectorAll('img[src*="i.pinimg.com"]')].map((i) => i.currentSrc || i.src).find((s) => /pinimg\.com\/(?:\d+x|originals)\//.test(s)) || "",
+    title: document.querySelector('meta[property="og:title"]')?.content || document.title || "",
+  }));
+  const st = extractStats(await pp.content(), id);
+  return { info, st, seen: wantDescribe ? await describe(pp) : "" };
+}
+
+async function run(rep) {
+  const deadline = Date.now() + RUN_MAX_MINUTES * 60_000;
+  let firstSearch = "", firstPin = "", hasCookies = false, failStreak = 0;
+  const groups = parseKeywords(fs.readFileSync("config/ideas-keywords.txt", "utf8"));
+  const picks = interleave(groups).slice(0, KEYWORDS_PER_RUN);
+  const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+  activeBrowser = browser;
+  const ctx = await browser.newContext({ locale: "en-US", viewport: { width: 1366, height: 900 }, userAgent: UA });
+  if (process.env.PINTEREST_COOKIES_JSON) {
+    try {
+      const cookies = normalizeCookies(JSON.parse(process.env.PINTEREST_COOKIES_JSON));
+      await ctx.addCookies(cookies);
+      hasCookies = cookies.length > 0;
+      log("کوکی‌های پینترست بارگذاری شد:", cookies.length);
+    } catch { log("PINTEREST_COOKIES_JSON نامعتبر است و نادیده گرفته شد."); }
+  }
+
+  for (const { cat, kw } of picks) {
+    if (rep.checked >= MAX_PINS_PER_RUN || Date.now() > deadline) break;
+    rep.keywords++;
+    log("جستجو:", kw, `(${cat})`);
+    const page = await ctx.newPage();
+    let res;
+    try {
+      await blockHeavy(page, ["media", "font"]);
+      res = await withTimeout(collect(page, kw, hasCookies), 180_000, "search");
+    } finally {
+      await page.close().catch(() => {});
     }
-    if (!rep.pinsSeen) rep.error = "پینی دیده نشد: " + firstSearch;
-    else if (rep.checked && !rep.statsFound) rep.error = "آمار خوانده نشد: " + firstPin;
+    const { ids, how, seen } = res;
+    log("  صفحه:", seen, `| روش پیدا کردن: ${how} | تعداد: ${ids.length}`);
+    if (!firstSearch) firstSearch = seen;
+    rep.pinsSeen += ids.length;
+    const known = new Set();
+    for (let i = 0; i < ids.length; i += 100) {
+      const r = await api("/api/ideas/import?ids=" + ids.slice(i, i + 100).join(","));
+      if (r.status === 401) throw new Error("IDEAS_IMPORT_TOKEN اشتباه است یا روی سایت تنظیم نشده.");
+      for (const k of r.body.known || []) known.add(k);
+    }
+
+    for (const id of ids.filter((x) => !known.has(x))) {
+      if (rep.checked >= MAX_PINS_PER_RUN || Date.now() > deadline) break;
+      await sleep(jitter(2500, 5000));
+      let got;
+      const pp = await ctx.newPage().catch(() => null);
+      try {
+        if (!pp) throw new Error("newPage failed");
+        await blockHeavy(pp, ["image", "media", "font"]);
+        got = await withTimeout(inspectPin(pp, id, !firstPin), 90_000, "pin");
+        failStreak = 0;
+      } catch (e) {
+        if (e.message === "blocked") throw e;
+        log("  خطا در پین", id, String(e.message).slice(0, 100));
+        if (++failStreak >= 5) throw new Error("مرورگر پشت‌سرهم خطا داد؛ اجرا متوقف شد.");
+        continue;
+      } finally {
+        if (pp) await pp.close().catch(() => {});
+      }
+      rep.checked++;
+      const { info, st, seen } = got;
+      if (seen && !firstPin) firstPin = seen;
+      log("پین", id, JSON.stringify(st));
+      if (st.saves !== null) rep.statsFound++;
+      const original = toOriginal(info.og) || toOriginal(info.img);
+      if (!original) { log("  عکس پیدا نشد:", id); continue; }
+      const unknown = st.saves === null;
+      const low = (st.saves ?? 0) <= MAX_SAVES && (st.reactions ?? 0) <= MAX_REACTIONS && (st.comments ?? 0) <= MAX_COMMENTS;
+      if (!low || (unknown && !ALLOW_UNKNOWN)) continue;
+      const r = await api("/api/ideas/import", {
+        method: "POST",
+        body: JSON.stringify({ pin_url: `https://www.pinterest.com/pin/${id}/`, image_urls: [original], title: info.title, category: cat, saves: st.saves, reactions: st.reactions, comments: st.comments }),
+      });
+      if (r.status === 201) { rep.sent++; log("ارسال شد:", id); } else log("رد شد:", id, r.status, r.body.error || "");
+    }
+  }
+  if (!rep.pinsSeen) rep.error = "پینی دیده نشد: " + firstSearch;
+  else if (rep.checked && !rep.statsFound) rep.error = "آمار خوانده نشد: " + firstPin;
+}
+
+async function runOnce() {
+  const rep = { keywords: 0, pinsSeen: 0, checked: 0, statsFound: 0, sent: 0, blocked: false, error: "" };
+  try {
+    await withTimeout(run(rep), (RUN_MAX_MINUTES + 5) * 60_000, "run");
   } catch (e) {
-    if (e.message === "blocked") rep.blocked = true;
-    else if (e.message === "gated") rep.error = "پینترست پین‌ها را برای کاربر وارد‌نشده قفل می‌کند. متغیر PINTEREST_COOKIES_JSON را بگذارید.";
-    else if (e.message === "login-failed") rep.error = "کوکی‌های پینترست کار نکردند (منقضی یا نامعتبر). دوباره از حساب لاگین‌شده بگیرید.";
-    else rep.error = String(e.message || e).slice(0, 200);
+    const m = String(e.message || e);
+    if (m === "blocked") rep.blocked = true;
+    else if (m === "gated") rep.error = "پینترست پین‌ها را برای کاربر وارد‌نشده قفل می‌کند. متغیر PINTEREST_COOKIES_JSON را بگذارید.";
+    else if (m === "login-failed") rep.error = "کوکی‌های پینترست کار نکردند (منقضی یا نامعتبر). دوباره از حساب لاگین‌شده بگیرید.";
+    else if (m === "timeout:run") rep.error = "اجرا بیش از حد طول کشید و متوقف شد.";
+    else rep.error = m.slice(0, 200);
     log("خطا:", rep.blocked ? "پینترست دسترسی را مسدود کرد" : rep.error);
   } finally {
-    if (browser) await browser.close().catch(() => {});
+    await closeBrowser();
     await api("/api/ideas/import", { method: "POST", body: JSON.stringify({ type: "report", ...rep }) }).catch(() => {});
     log("پایان اجرا:", JSON.stringify(rep));
   }
@@ -205,6 +261,6 @@ if (!SITE || TOKEN.length < 16) {
 }
 await sleep(10_000);
 for (;;) {
-  await run();
+  await runOnce();
   await sleep(HOURS * 3600_000);
 }
