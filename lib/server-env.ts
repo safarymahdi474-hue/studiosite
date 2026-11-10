@@ -130,6 +130,27 @@ const bucket = {
   },
 };
 
+/** Consistent copy of the live database (used by backups). */
+export function snapshotDb(target: string) {
+  getDb().db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+}
+
+/** Closes the live connection; the next request reopens it (and applies pending migrations). */
+export function closeDb() {
+  if (g.__atelierDb) {
+    g.__atelierDb.db.close();
+    g.__atelierDb = undefined;
+  }
+}
+
+/** Opens the database now (runs migrations). Throws if it is unusable. */
+export function openDbNow() {
+  getDb().db.prepare("SELECT 1").get();
+}
+
+export const knownMigrations = () =>
+  fs.readdirSync(path.join(process.cwd(), "drizzle")).filter((f) => f.endsWith(".sql")).sort();
+
 // Lazy getters: nothing touches the disk until the first request (keeps `next build` clean).
 export const env = {
   get DB() {
