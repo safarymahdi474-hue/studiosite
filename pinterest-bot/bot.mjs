@@ -10,8 +10,9 @@ const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
 const MAX_SAVES = num(process.env.IDEAS_MAX_SAVES, 50);
 const MAX_REACTIONS = num(process.env.IDEAS_MAX_REACTIONS, 20);
 const MAX_COMMENTS = num(process.env.IDEAS_MAX_COMMENTS, 5);
-const KEYWORDS_PER_RUN = num(process.env.KEYWORDS_PER_RUN, 6);
-const MAX_PINS_PER_RUN = num(process.env.MAX_PINS_PER_RUN, 40);
+const KEYWORDS_PER_RUN = num(process.env.KEYWORDS_PER_RUN, 8);
+const MAX_PINS_PER_RUN = num(process.env.MAX_PINS_PER_RUN, 60);
+const PINS_PER_KEYWORD = num(process.env.PINS_PER_KEYWORD, 6);
 const HOURS = num(process.env.IDEAS_INTERVAL_HOURS, 12);
 const ALLOW_UNKNOWN = process.env.ALLOW_UNKNOWN_STATS === "1";
 const RUN_MAX_MINUTES = num(process.env.RUN_MAX_MINUTES, 25);
@@ -197,8 +198,11 @@ async function run(rep) {
       for (const k of r.body.known || []) known.add(k);
     }
 
-    for (const id of ids.filter((x) => !known.has(x))) {
-      if (rep.checked >= MAX_PINS_PER_RUN || Date.now() > deadline) break;
+    // Each keyword gets its own quota, so one keyword can never use up the whole run.
+    // Deeper search results are usually less popular, so start from the end of the list.
+    let checkedHere = 0, sentHere = 0;
+    for (const id of ids.filter((x) => !known.has(x)).reverse()) {
+      if (rep.checked >= MAX_PINS_PER_RUN || checkedHere >= PINS_PER_KEYWORD || Date.now() > deadline) break;
       await sleep(jitter(2500, 5000));
       let got;
       const pp = await ctx.newPage().catch(() => null);
@@ -216,6 +220,7 @@ async function run(rep) {
         if (pp) await pp.close().catch(() => {});
       }
       rep.checked++;
+      checkedHere++;
       const { info, st, seen } = got;
       if (seen && !firstPin) firstPin = seen;
       log("پین", id, JSON.stringify(st));
@@ -229,8 +234,9 @@ async function run(rep) {
         method: "POST",
         body: JSON.stringify({ pin_url: `https://www.pinterest.com/pin/${id}/`, image_urls: [original], title: info.title, category: cat, saves: st.saves, reactions: st.reactions, comments: st.comments }),
       });
-      if (r.status === 201) { rep.sent++; log("ارسال شد:", id); } else log("رد شد:", id, r.status, r.body.error || "");
+      if (r.status === 201) { rep.sent++; sentHere++; log("ارسال شد:", id); } else log("رد شد:", id, r.status, r.body.error || "");
     }
+    log(`  خلاصه «${kw}» (${cat}): بررسی ${checkedHere}، ارسال ${sentHere}`);
   }
   if (!rep.pinsSeen) rep.error = "پینی دیده نشد: " + firstSearch;
   else if (rep.checked && !rep.statsFound) rep.error = "آمار خوانده نشد: " + firstPin;

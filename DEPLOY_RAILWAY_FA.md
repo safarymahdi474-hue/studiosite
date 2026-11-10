@@ -41,7 +41,7 @@
 4. دامین و Volume برای این سرویس لازم نیست. Deploy کنید.
 5. ربات ۱۰ ثانیه بعد از شروع اجرا می‌شود و بعد هر ۱۲ ساعت. نتیجه در Deployments ← Logs و بالای پنل ایده‌ها (برای مدیر) دیده می‌شود.
 
-متغیرهای اختیاری سرویس ربات: `IDEAS_MAX_SAVES` (پیش‌فرض ۵۰)، `IDEAS_MAX_REACTIONS` (۲۰)، `IDEAS_MAX_COMMENTS` (۵)، `KEYWORDS_PER_RUN` (۶)، `MAX_PINS_PER_RUN` (۴۰)، `IDEAS_INTERVAL_HOURS` (۱۲)، `PINTEREST_COOKIES_JSON` (کوکی‌های حساب پینترست، فقط اگر پینترست لاگین خواست؛ خطر مسدود شدن حساب را دارد).
+متغیرهای اختیاری سرویس ربات: `IDEAS_MAX_SAVES` (پیش‌فرض ۵۰)، `IDEAS_MAX_REACTIONS` (۲۰)، `IDEAS_MAX_COMMENTS` (۵)، `KEYWORDS_PER_RUN` (۸)، `PINS_PER_KEYWORD` (۶)، `MAX_PINS_PER_RUN` (۶۰)، `IDEAS_INTERVAL_HOURS` (۱۲)، `PINTEREST_COOKIES_JSON` (کوکی‌های حساب پینترست، فقط اگر پینترست لاگین خواست؛ خطر مسدود شدن حساب را دارد).
 
 نکته‌ها:
 - پینترست آمار بازدید را علنی نمی‌دهد. «کم‌دیده» یعنی تعداد ذخیره (save)، واکنش و نظر کم.

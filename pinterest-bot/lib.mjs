@@ -17,6 +17,7 @@ export function parseKeywords(text) {
 /** Shuffle inside each category, then interleave so every run touches all four. */
 export function interleave(groups, rnd = Math.random) {
   const lists = Object.entries(groups).map(([cat, kws]) => kws.map((kw) => ({ cat, kw })).sort(() => rnd() - 0.5));
+  lists.sort(() => rnd() - 0.5); // which category goes first changes every run
   const out = [];
   for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) out.push(l[i]);
   return out;
