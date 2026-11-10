@@ -8,7 +8,7 @@ import path from "node:path";
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
 type Db = InstanceType<typeof DatabaseSync>;
 
-export const DATA_DIR = path.resolve(process.env.DATA_DIR || "./data");
+export const DATA_DIR = path.resolve(/*turbopackIgnore: true*/ process.env.DATA_DIR || "./data");
 
 // Auth tables that are not part of the original drizzle schema.
 const AUTH_SCHEMA = `

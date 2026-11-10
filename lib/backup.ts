@@ -97,7 +97,7 @@ export function backupInfo() {
   let db = 0;
   for (const ext of ["", "-wal"]) {
     try {
-      db += fs.statSync(livePath() + ext).size;
+      db += fs.statSync(/*turbopackIgnore: true*/ livePath() + ext).size;
     } catch {}
   }
   let files = 0, bytes = 0;
@@ -157,7 +157,7 @@ const close = (ws: fs.WriteStream) => new Promise<void>((res, rej) => ws.end((e:
 
 async function extractTar(input: AsyncIterable<Buffer>, dest: string, maxBytes: number) {
   fs.mkdirSync(path.join(dest, "uploads"), { recursive: true });
-  let buf = Buffer.alloc(0);
+  let buf: Buffer = Buffer.alloc(0);
   let cur: { ws: fs.WriteStream; left: number; pad: number } | null = null;
   let skip = 0;
   let total = 0;
