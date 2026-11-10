@@ -13,7 +13,7 @@ export default function LoginForm({firstUser}:{firstUser:boolean}){
     }catch(err:any){setError(err.message||'خطا در ارتباط با سرور.');setBusy(false)}
   }
   return <main className="auth-wrap"><form className="auth-card" onSubmit={submit}>
-    <h1>آتریه</h1>
+    <div className="authlogo"><img className="logo logo-black" src="/logo-black.png" alt="MAT Studio"/><img className="logo logo-white" src="/logo-white.png" alt="MAT Studio"/></div>
     <p className="auth-note">{mode==='register'?(firstUser?'اولین حساب ساخته‌شده، مدیر سامانه می‌شود.':'حساب جدید پس از تأیید مدیر فعال می‌شود.'):'برای ادامه وارد شوید.'}</p>
     {error&&<div className="error">{error}</div>}
     {mode==='register'&&<label>نام<input name="name" required maxLength={100} autoComplete="name"/></label>}
