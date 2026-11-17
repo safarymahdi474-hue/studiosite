@@ -63,7 +63,7 @@ export default function BackupPanel(){
           const d:any=await r.json();
           misses=0;
           if(d.state==='done'){
-            setMsg('بازگردانی انجام شد: '+fa(d.counts?.users)+' کاربر، '+fa(d.counts?.projects)+' پروژه، '+fa(d.counts?.ideas)+' ایده و '+fa(d.counts?.files)+' فایل. تا چند ثانیه‌ی دیگر به صفحه‌ی ورود می‌روید؛ با یکی از حساب‌های داخل بکاپ وارد شوید.');
+            setMsg('بازگردانی انجام شد: '+fa(d.counts?.users)+' کاربر، '+fa(d.counts?.projects)+' پروژه، '+fa(d.counts?.ideas)+' ایده و '+fa(d.counts?.files)+' فایل. تا چند ثانیه‌ی دیگر به صفحه‌ی ورود می‌روید؛ با یکی از حساب‌های داخل بکاپ وارد شوید.'+(d.safety===false?' (نسخه‌ی ایمنی از وضعیت قبلی ساخته نشد، چون فضای Volume کم بود.)':''));
             setStage('');setTimeout(()=>{location.href='/login'},5000);return;
           }
           if(d.state==='error')return fail(d.error||'بازگردانی ناموفق بود؛ اطلاعات فعلی سایت دست‌نخورده ماند.');

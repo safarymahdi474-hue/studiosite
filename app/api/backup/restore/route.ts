@@ -19,7 +19,7 @@ async function admin(req: Request) {
 export async function GET(req: Request) {
   const st = restoreJobStatus(new URL(req.url).searchParams.get("job") || "");
   if (!st) return Response.json({ error: "کار بازگردانی پیدا نشد." }, { status: 404 });
-  return Response.json({ state: st.state, counts: st.counts, error: st.error ? backupError(st.error)[1] : undefined });
+  return Response.json({ state: st.state, counts: st.counts, safety: st.safety, error: st.error ? backupError(st.error)[1] : undefined });
 }
 
 export async function POST(req: Request) {

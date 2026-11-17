@@ -12,7 +12,7 @@ const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof impor
 const BLOCK = 512;
 const KEY = /^[A-Za-z0-9-]{1,64}$/;
 const ALLOWED = /^(manifest\.json|atelier\.db|uploads\/[A-Za-z0-9-]{1,64})$/;
-type Job = { id: string; state: "running" | "done" | "error"; error?: string; counts?: Record<string, number> };
+type Job = { id: string; state: "running" | "done" | "error"; error?: string; counts?: Record<string, number>; safety?: boolean };
 const g = globalThis as unknown as { __backupBusy?: boolean; __restoreJob?: Job };
 
 export const isBusy = () => !!g.__backupBusy;
@@ -288,7 +288,7 @@ function swapIn(dir: string) {
   fs.rmSync(oldUp, { recursive: true, force: true });
 }
 
-async function restoreCore(tar: AsyncIterable<Buffer>, maxBytes: number) {
+async function restoreCore(tar: AsyncIterable<Buffer>, maxBytes: number, afterExtract?: () => void) {
   return withBusy(async () => {
     const dir = path.join(tmpRoot(), "restore-" + crypto.randomUUID());
     try {
@@ -296,19 +296,29 @@ async function restoreCore(tar: AsyncIterable<Buffer>, maxBytes: number) {
         await extractTar(tar, dir, maxBytes);
       } catch (e: any) {
         if (e?.message === "too-big") throw e;
+        if (e?.code === "ENOSPC") throw new Error("no-space");
         throw new Error("bad-archive"); // not gzip, truncated, malformed
       }
+      afterExtract?.(); // the uploaded archive is no longer needed: free its space
       const counts = validate(dir);
 
-      // Safety copy of the current site, kept on the volume (newest two).
+      // Safety copy of the current site, kept on the volume (newest two). Best effort: if there is
+      // no room for it, the restore still goes ahead (the swap itself rolls back on any failure).
+      let safety = true;
       const bdir = path.join(DATA_DIR, "backups");
-      fs.mkdirSync(bdir, { recursive: true });
-      await createBackupFile(path.join(bdir, "pre-restore-" + new Date().toISOString().replace(/[:.]/g, "-") + ".tar.gz"));
-      const olds = fs.readdirSync(bdir).filter((f) => f.startsWith("pre-restore-")).sort();
-      for (const f of olds.slice(0, -2)) fs.rmSync(path.join(bdir, f), { force: true });
+      const copy = path.join(bdir, "pre-restore-" + new Date().toISOString().replace(/[:.]/g, "-") + ".tar.gz");
+      try {
+        fs.mkdirSync(bdir, { recursive: true });
+        await createBackupFile(copy);
+        const olds = fs.readdirSync(bdir).filter((f) => f.startsWith("pre-restore-")).sort();
+        for (const f of olds.slice(0, -2)) fs.rmSync(path.join(bdir, f), { force: true });
+      } catch {
+        safety = false;
+        try { fs.rmSync(copy, { force: true }); } catch {}
+      }
 
       swapIn(dir);
-      return { counts };
+      return { counts, safety };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -337,9 +347,9 @@ export function restoreFromFile(file: string, maxBytes: number) {
     const gz = createGunzip();
     src.on("error", (e) => gz.destroy(e));
     src.pipe(gz);
-    return restoreCore(gz, maxBytes);
+    return restoreCore(gz, maxBytes, () => fs.rmSync(file, { force: true }));
   }
-  return restoreCore(src as AsyncIterable<Buffer>, maxBytes);
+  return restoreCore(src as AsyncIterable<Buffer>, maxBytes, () => fs.rmSync(file, { force: true }));
 }
 
 // ---------- chunked upload (keeps every request short; works behind proxies with 5-minute limits) ----------
@@ -382,17 +392,10 @@ export function startRestoreJob(uploadId: string, maxBytes: number) {
   if (!validUploadId(uploadId)) throw new Error("bad-archive");
   if (g.__backupBusy) throw new Error("busy");
   const file = partPath(uploadId);
-  let size: number;
   try {
-    size = fs.statSync(file).size;
+    fs.statSync(file);
   } catch {
     throw new Error("bad-archive");
-  }
-  try {
-    const st = fs.statfsSync(DATA_DIR);
-    if (Number(st.bavail) * Number(st.bsize) < size * 3) throw new Error("no-space");
-  } catch (e: any) {
-    if (e?.message === "no-space") throw e;
   }
   const job: Job = { id: crypto.randomUUID(), state: "running" };
   g.__restoreJob = job;
@@ -400,6 +403,7 @@ export function startRestoreJob(uploadId: string, maxBytes: number) {
     .then((r) => {
       job.state = "done";
       job.counts = r.counts;
+      job.safety = r.safety;
     })
     .catch((e) => {
       job.state = "error";
@@ -411,7 +415,7 @@ export function startRestoreJob(uploadId: string, maxBytes: number) {
 
 export function restoreJobStatus(id: string) {
   const j = g.__restoreJob;
-  return j && j.id === id ? { state: j.state, error: j.error, counts: j.counts } : null;
+  return j && j.id === id ? { state: j.state, error: j.error, counts: j.counts, safety: j.safety } : null;
 }
 
 export const BACKUP_ERRORS: Record<string, [number, string]> = {
@@ -419,7 +423,7 @@ export const BACKUP_ERRORS: Record<string, [number, string]> = {
   newer: [400, "این بکاپ از نسخه‌ی جدیدتری از سایت است و روی این نسخه بازگردانی نمی‌شود."],
   "no-admin": [400, "بکاپ هیچ مدیر فعالی با رمز عبور ندارد؛ برای جلوگیری از قفل شدن سایت بازگردانی انجام نشد."],
   "too-big": [413, "حجم بکاپ از حد مجاز بیشتر است (متغیر BACKUP_MAX_MB)."],
-  "no-space": [400, "فضای Volume کافی نیست (حدود سه برابر حجم بکاپ لازم است)."],
+  "no-space": [507, "فضای Volume برای بازگردانی کافی نبود؛ اطلاعات فعلی سایت دست‌نخورده ماند. حجم Volume را در Railway بیشتر کنید."],
   busy: [409, "عملیات دیگری در حال اجراست."],
   mismatch: [409, "ترتیب بخش‌های آپلود به‌هم خورد؛ دوباره امتحان کنید."],
   "401": [401, "ابتدا وارد شوید."],
