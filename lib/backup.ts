@@ -12,7 +12,10 @@ const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof impor
 const BLOCK = 512;
 const KEY = /^[A-Za-z0-9-]{1,64}$/;
 const ALLOWED = /^(manifest\.json|atelier\.db|uploads\/[A-Za-z0-9-]{1,64})$/;
-const g = globalThis as unknown as { __backupBusy?: boolean };
+type Job = { id: string; state: "running" | "done" | "error"; error?: string; counts?: Record<string, number> };
+const g = globalThis as unknown as { __backupBusy?: boolean; __restoreJob?: Job };
+
+export const isBusy = () => !!g.__backupBusy;
 
 export async function withBusy<T>(fn: () => Promise<T>): Promise<T> {
   if (g.__backupBusy) throw new Error("busy");
@@ -285,16 +288,12 @@ function swapIn(dir: string) {
   fs.rmSync(oldUp, { recursive: true, force: true });
 }
 
-/** Replaces the whole site (database + files) with the contents of a backup stream. */
-export async function restoreFromStream(input: Readable, maxBytes: number) {
+async function restoreCore(tar: AsyncIterable<Buffer>, maxBytes: number) {
   return withBusy(async () => {
     const dir = path.join(tmpRoot(), "restore-" + crypto.randomUUID());
     try {
-      const gz = createGunzip();
-      input.on("error", (e) => gz.destroy(e));
-      input.pipe(gz);
       try {
-        await extractTar(gz, dir, maxBytes);
+        await extractTar(tar, dir, maxBytes);
       } catch (e: any) {
         if (e?.message === "too-big") throw e;
         throw new Error("bad-archive"); // not gzip, truncated, malformed
@@ -315,3 +314,115 @@ export async function restoreFromStream(input: Readable, maxBytes: number) {
     }
   });
 }
+
+/** Replaces the whole site (database + files) with the contents of a .tar.gz stream. */
+export function restoreFromStream(input: Readable, maxBytes: number) {
+  const gz = createGunzip();
+  input.on("error", (e) => gz.destroy(e));
+  input.pipe(gz);
+  return restoreCore(gz, maxBytes);
+}
+
+/** Same, from a file on disk. Accepts .tar.gz and (if someone unzipped it) a plain .tar. */
+export function restoreFromFile(file: string, maxBytes: number) {
+  const fd = fs.openSync(file, "r");
+  const head = Buffer.alloc(2);
+  try {
+    fs.readSync(fd, head, 0, 2, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  const src = fs.createReadStream(file);
+  if (head[0] === 0x1f && head[1] === 0x8b) {
+    const gz = createGunzip();
+    src.on("error", (e) => gz.destroy(e));
+    src.pipe(gz);
+    return restoreCore(gz, maxBytes);
+  }
+  return restoreCore(src as AsyncIterable<Buffer>, maxBytes);
+}
+
+// ---------- chunked upload (keeps every request short; works behind proxies with 5-minute limits) ----------
+const UPLOAD_ID = /^[A-Za-z0-9-]{8,64}$/;
+export const validUploadId = (id: string) => UPLOAD_ID.test(id);
+const partPath = (id: string) => path.join(tmpRoot(), "upload-" + id + ".part");
+
+/** Appends one chunk. offset must equal the bytes already stored (a repeated chunk is accepted once). */
+export function appendChunk(id: string, offset: number, data: Buffer, maxBytes: number): "ok" | "mismatch" | "too-big" {
+  if (!validUploadId(id) || !Number.isInteger(offset) || offset < 0) return "mismatch";
+  for (const f of fs.readdirSync(tmpRoot())) {
+    try {
+      const p = path.join(tmpRoot(), f);
+      if (f.startsWith("upload-") && Date.now() - fs.statSync(p).mtimeMs > 6 * 3600_000) fs.rmSync(p, { force: true });
+    } catch {}
+  }
+  const file = partPath(id);
+  let size = 0;
+  try {
+    size = fs.statSync(file).size;
+  } catch {}
+  if (offset + data.length > maxBytes) {
+    fs.rmSync(file, { force: true });
+    return "too-big";
+  }
+  if (offset === 0) {
+    fs.writeFileSync(file, data); // (re)start
+    return "ok";
+  }
+  if (offset === size) {
+    fs.appendFileSync(file, data);
+    return "ok";
+  }
+  if (offset + data.length === size) return "ok"; // this chunk already arrived (lost response, retried)
+  return "mismatch";
+}
+
+/** Starts the restore in the background and returns a job id to poll. */
+export function startRestoreJob(uploadId: string, maxBytes: number) {
+  if (!validUploadId(uploadId)) throw new Error("bad-archive");
+  if (g.__backupBusy) throw new Error("busy");
+  const file = partPath(uploadId);
+  let size: number;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    throw new Error("bad-archive");
+  }
+  try {
+    const st = fs.statfsSync(DATA_DIR);
+    if (Number(st.bavail) * Number(st.bsize) < size * 3) throw new Error("no-space");
+  } catch (e: any) {
+    if (e?.message === "no-space") throw e;
+  }
+  const job: Job = { id: crypto.randomUUID(), state: "running" };
+  g.__restoreJob = job;
+  void restoreFromFile(file, maxBytes)
+    .then((r) => {
+      job.state = "done";
+      job.counts = r.counts;
+    })
+    .catch((e) => {
+      job.state = "error";
+      job.error = String(e?.message || e);
+    })
+    .finally(() => fs.rmSync(file, { force: true }));
+  return job.id;
+}
+
+export function restoreJobStatus(id: string) {
+  const j = g.__restoreJob;
+  return j && j.id === id ? { state: j.state, error: j.error, counts: j.counts } : null;
+}
+
+export const BACKUP_ERRORS: Record<string, [number, string]> = {
+  "bad-archive": [400, "فایل بکاپ معتبر نیست یا ناقص است."],
+  newer: [400, "این بکاپ از نسخه‌ی جدیدتری از سایت است و روی این نسخه بازگردانی نمی‌شود."],
+  "no-admin": [400, "بکاپ هیچ مدیر فعالی با رمز عبور ندارد؛ برای جلوگیری از قفل شدن سایت بازگردانی انجام نشد."],
+  "too-big": [413, "حجم بکاپ از حد مجاز بیشتر است (متغیر BACKUP_MAX_MB)."],
+  "no-space": [400, "فضای Volume کافی نیست (حدود سه برابر حجم بکاپ لازم است)."],
+  busy: [409, "عملیات دیگری در حال اجراست."],
+  mismatch: [409, "ترتیب بخش‌های آپلود به‌هم خورد؛ دوباره امتحان کنید."],
+  "401": [401, "ابتدا وارد شوید."],
+  "403": [403, "فقط مدیر می‌تواند بکاپ را بازگردانی کند."],
+};
+export const backupError = (code: string): [number, string] => BACKUP_ERRORS[code] || [500, "بازگردانی ناموفق بود؛ اطلاعات فعلی سایت دست‌نخورده ماند."];
