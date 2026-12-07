@@ -60,6 +60,7 @@ export default function BackupPanel(){
         await sleep(2000);
         try{
           const r=await fetch('/api/backup/restore?job='+fd.job);
+          if(r.status===404)return fail('کار بازگردانی پیدا نشد؛ ممکن است سرور دوباره راه‌اندازی شده باشد. صفحه را رفرش کنید و وضعیت سایت را بررسی کنید.');
           const d:any=await r.json();
           misses=0;
           if(d.state==='done'){

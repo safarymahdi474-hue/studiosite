@@ -5,7 +5,7 @@ import {sameOrigin} from '../../../../lib/same-origin';
 
 const fail=(error:string,status:number)=>Response.json({error},{status});
 const attempts=new Map<string,{n:number,t:number}>();
-function limited(key:string){const now=Date.now();const a=attempts.get(key);if(!a||now-a.t>15*60*1000){attempts.set(key,{n:1,t:now});return false}a.n++;return a.n>8}
+function limited(key:string){const now=Date.now();if(attempts.size>5000)for(const [k,v] of attempts)if(now-v.t>15*60*1000)attempts.delete(k);const a=attempts.get(key);if(!a||now-a.t>15*60*1000){attempts.set(key,{n:1,t:now});return false}a.n++;return a.n>8}
 
 export async function POST(req:Request,{params}:{params:Promise<{action:string}>}){
   try{
@@ -18,12 +18,12 @@ export async function POST(req:Request,{params}:{params:Promise<{action:string}>
     const password=typeof b.password==='string'?b.password:'';
     if(!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email)||password.length>200)return fail('ایمیل یا رمز عبور معتبر نیست.',400);
     const ip=(req.headers.get('x-forwarded-for')||'').split(',')[0].trim()||'local';
-    if(limited(`${action}|${ip}|${email}`))return fail('تلاش‌های زیاد. چند دقیقه بعد دوباره امتحان کنید.',429);
+    const rlKey=`${action}|${ip}|${email}`;if(limited(rlKey))return fail('تلاش‌های زیاد. چند دقیقه بعد دوباره امتحان کنید.',429);
 
     if(action==='login'){
       const row:any=await env.DB.prepare('SELECT u.id id,c.password_hash h FROM users u JOIN credentials c ON c.user_id=u.id WHERE lower(u.email)=?').bind(email).first();
       if(!verifyPassword(password,row?.h)||!row)return fail('ایمیل یا رمز عبور درست نیست.',401);
-      await startSession(row.id);
+      attempts.delete(rlKey);await startSession(row.id);
       return Response.json({ok:true});
     }
 
