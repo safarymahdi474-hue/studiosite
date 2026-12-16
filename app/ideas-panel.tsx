@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {Download,X,ExternalLink,Plus,Check} from 'lucide-react';
+import {Button,SegmentedControl} from 'glisse';
 
 const fa=(n:any)=>Number(n||0).toLocaleString('fa-IR');
 const day=(v:any)=>v?new Date(v).toLocaleDateString('fa-IR'):'—';
@@ -51,15 +52,8 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
     :used(a)-used(b)||b.created_at-a.created_at);
 
   return <>
-    <div className="tabs">
-      <button className={cat==='all'?'chosen':''} onClick={()=>setCat('all')}>همه</button>
-      {CATS.map(([k,l])=><button key={k} className={cat===k?'chosen':''} onClick={()=>setCat(k)}>{l}</button>)}
-    </div>
-    <div className="tabs">
-      <span className="muted">ترتیب‌بندی:</span>
-      {SORTS.map(([k,l])=><button key={k} className={sort===k?'chosen':''} onClick={()=>setSort(k)}>{l}</button>)}
-      {canManage&&<button className="primary" disabled={busy} onClick={()=>setAdding(!adding)} style={{marginRight:'auto'}}><Plus size={16}/> افزودن لینک پینترست</button>}
-    </div>
+    <div className="segrow"><SegmentedControl aria-label="دسته" items={[{value:'all',label:'همه'},...CATS.map(([k,l])=>({value:k,label:l}))]} value={cat} onValueChange={setCat}/></div>
+    <div className="segrow"><span className="muted">ترتیب‌بندی:</span><SegmentedControl aria-label="ترتیب‌بندی" items={SORTS.map(([k,l])=>({value:k,label:l}))} value={sort} onValueChange={setSort}/>{canManage&&<Button variant="filled" icon={<Plus/>} disabled={busy} onClick={()=>setAdding(!adding)} className="addbtn">افزودن لینک پینترست</Button>}</div>
     {canManage&&bot?.pinterest&&<div className="ideanote">آخرین اجرای ربات پینترست: {day(bot.pinterest.at)} — {fa(bot.pinterest.checked)} پین بررسی شد، {fa(bot.pinterest.sent)} مورد اضافه شد{bot.pinterest.blocked?' (پینترست دسترسی را مسدود کرد)':''}{bot.pinterest.error?' (خطا: '+bot.pinterest.error+')':''}{bot.pinterest.checked>0&&!bot.pinterest.statsFound?' — آمار پین‌ها خوانده نشد':''}</div>}
     {error&&<div className="error">{error}</div>}
     {info&&<div className="ideanote">{info}</div>}
@@ -68,7 +62,7 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
       <label>دسته<select name="category" required defaultValue=""><option value="">انتخاب کنید</option>{CATS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
       <label>عنوان یا یادداشت (اختیاری)<input name="title" maxLength={200}/></label>
       <label>عکس با کیفیت (JPG، PNG یا WebP، حداکثر ۱۰ مگابایت)<input name="file" type="file" accept="image/jpeg,image/png,image/webp" required/></label>
-      <button className="primary" disabled={busy}>ذخیره</button>
+      <Button variant="filled" type="submit" disabled={busy}>ذخیره</Button>
     </form>}
     {loaded&&!sorted.length&&<div className="panel empty"><b>هنوز ایده‌ای وجود ندارد</b><span>{canManage?'ربات پینترست ایده‌ها را خودکار اضافه می‌کند؛ یا از «افزودن لینک پینترست» استفاده کنید.':'به‌زودی ایده‌های جدید اضافه می‌شود.'}</span></div>}
     <div className="ideas">{sorted.map(i=><div className={'panel idea'+(i.status==='used'?' used':'')} key={i.id}>
@@ -79,9 +73,9 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
         <a href={i.post_url} target="_blank" rel="noopener noreferrer" className="ideaLink"><ExternalLink size={14}/> مشاهده پست</a>
         {i.status==='used'&&<span className="usedtag"><Check size={13}/> استفاده‌شده توسط {i.used_by_name||'—'} · {day(i.used_at)}</span>}
         <div className="ideabtns">
-          <button className="primary" disabled={busy} onClick={()=>download(i)}><Download size={16}/> دانلود</button>
-          {canManage&&<button className="danger" disabled={busy} onClick={()=>hide(i)}><X size={16}/> حذف</button>}
-          {canManage&&i.status==='used'&&<button className="secondary" disabled={busy} onClick={()=>run(async()=>{await post({action:'unuse',id:i.id})})}>لغو علامت</button>}
+          <Button variant="filled" icon={<Download/>} disabled={busy} onClick={()=>download(i)}>دانلود</Button>
+          {canManage&&<Button destructive icon={<X/>} disabled={busy} onClick={()=>hide(i)}>حذف</Button>}
+          {canManage&&i.status==='used'&&<Button disabled={busy} onClick={()=>run(async()=>{await post({action:'unuse',id:i.id})})}>لغو علامت</Button>}
         </div>
       </div>
     </div>)}</div>

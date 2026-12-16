@@ -28,7 +28,7 @@ export async function GET(req: Request) {
     const size = fs.statSync(file).size;
     const stream = fs.createReadStream(file);
     stream.on("close", () => fs.rm(file, { force: true }, () => {}));
-    const name = `atelier-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.tar.gz`;
+    const name = `vuno-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.tar.gz`;
     return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
       headers: {
         "Content-Type": "application/gzip",

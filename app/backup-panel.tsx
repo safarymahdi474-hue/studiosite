@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {Download,Archive} from 'lucide-react';
+import {Button,Progress} from 'glisse';
 
 const mb=(n:number)=>(n/1048576).toLocaleString('fa-IR',{maximumFractionDigits:1})+' مگابایت';
 const fa=(n:any)=>Number(n||0).toLocaleString('fa-IR');
@@ -78,7 +79,7 @@ export default function BackupPanel(){
       <h2><Archive size={20}/> بکاپ کامل از سایت</h2>
       <p>یک فایل فشرده که همه‌ی اطلاعات را دارد: کاربران و رمزها، پروژه‌ها، کارفرماها، امور مالی، فایل‌ها و عکس‌ها، پرامپت‌ها، اعلان‌ها و ایده‌های تبلیغاتی (با عکس‌هایشان).</p>
       {info&&<small>حجم تقریبی اطلاعات: دیتابیس {mb(info.dbBytes)} + {fa(info.files)} فایل ({mb(info.uploadBytes)})</small>}
-      <a className="primary backupbtn" href="/api/backup"><Download size={18}/> دریافت بکاپ</a>
+      <Button variant="filled" icon={<Download/>} onClick={()=>{location.href='/api/backup'}}>دریافت بکاپ</Button>
       <small>ساخت فایل ممکن است چند لحظه طول بکشد. فایل را جای امنی نگه دارید، چون شامل همه‌ی اطلاعات سایت است.</small>
     </section>
 
@@ -88,8 +89,8 @@ export default function BackupPanel(){
       <label>فایل بکاپ (<span dir="ltr">.tar.gz</span>)<input type="file" disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
       {file&&<small>{file.name} — {mb(file.size)}</small>}
       <label>برای تأیید، کلمه‌ی «بازگردانی» (یا <span dir="ltr">restore</span>) را بنویسید<input value={word} disabled={busy} onChange={e=>setWord(e.target.value)} placeholder="بازگردانی"/></label>
-      <button className="danger" disabled={busy||!file||!okWord(word)} onClick={restore}>{busy?(stage==='upload'?'در حال آپلود… '+fa(pct)+'٪':'در حال بازگردانی… (ممکن است چند دقیقه طول بکشد)'):'بازگردانی بکاپ'}</button>
-      {busy&&<div className="bar"><i style={{width:pct+'%'}}/></div>}
+      <Button destructive disabled={busy||!file||!okWord(word)} onClick={restore}>{busy?(stage==='upload'?'در حال آپلود… '+fa(pct)+'٪':'در حال بازگردانی… (ممکن است چند دقیقه طول بکشد)'):'بازگردانی بکاپ'}</Button>
+      {busy&&<Progress aria-label="پیشرفت" value={stage==='upload'?pct:undefined} max={100}/>}
       {err&&<div className="error">{err}</div>}
       {msg&&<div className="ideanote">{msg}</div>}
     </section>
