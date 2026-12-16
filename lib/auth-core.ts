@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
-export const SESSION_COOKIE = "atelier_session";
+export const SESSION_COOKIE = "vuno_session";
 export const SESSION_SECONDS = 60 * 60 * 24 * 30;
 
 function secret() {

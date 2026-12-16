@@ -127,7 +127,7 @@ export async function createBackupFile(dest: string) {
   try {
     const files = uploadFiles();
     const manifest = {
-      app: "atelier",
+      app: "vuno",
       format: 1,
       createdAt: new Date().toISOString(),
       migrations: knownMigrations(),
@@ -231,7 +231,7 @@ function validate(dir: string) {
   } catch {
     throw new Error("bad-archive");
   }
-  if (manifest?.app !== "atelier") throw new Error("bad-archive");
+  if (!["vuno", "atelier"].includes(manifest?.app)) throw new Error("bad-archive"); // backups made before the rename say "atelier"
   let db;
   try {
     db = new DatabaseSync(path.join(dir, "atelier.db"));

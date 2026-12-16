@@ -1,4 +1,4 @@
-// Atelier Pinterest bot: searches Pinterest for the keywords in config/ideas-keywords.txt,
+// VUNO Pinterest bot: searches Pinterest for the keywords in config/ideas-keywords.txt,
 // keeps rarely-saved pins, and sends image + link to the site's /api/ideas/import endpoint.
 import fs from "node:fs";
 import { chromium } from "playwright";
