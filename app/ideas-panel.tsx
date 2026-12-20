@@ -66,7 +66,7 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
     </form>}
     {loaded&&!sorted.length&&<div className="panel empty"><b>هنوز ایده‌ای وجود ندارد</b><span>{canManage?'ربات پینترست ایده‌ها را خودکار اضافه می‌کند؛ یا از «افزودن لینک پینترست» استفاده کنید.':'به‌زودی ایده‌های جدید اضافه می‌شود.'}</span></div>}
     <div className="ideas">{sorted.map(i=><div className={'panel idea'+(i.status==='used'?' used':'')} key={i.id}>
-      <a href={'/api/ideas/image?id='+encodeURIComponent(i.id)} target="_blank" rel="noopener noreferrer" title="باز کردن در اندازه‌ی اصلی"><img src={'/api/ideas/image?id='+encodeURIComponent(i.id)} loading="lazy" alt={i.title||'ایده تبلیغاتی'}/></a>
+      <a href={'/api/ideas/image?id='+encodeURIComponent(i.id)} target="_blank" rel="noopener noreferrer" title="باز کردن در اندازه‌ی اصلی"><img src={'/api/ideas/image?id='+encodeURIComponent(i.id)+'&w=640'} srcSet={[320,640,960].map(w=>'/api/ideas/image?id='+encodeURIComponent(i.id)+'&w='+w+' '+w+'w').join(', ')} sizes="(max-width:700px) 92vw, 290px" loading="lazy" decoding="async" alt={i.title||'ایده تبلیغاتی'}/></a>
       <div className="ideabody">
         {i.title&&<b dir="auto">{i.title}</b>}
         <small>{(CATS.find(c=>c[0]===i.category)||['',''])[1]?(CATS.find(c=>c[0]===i.category) as string[])[1]+' · ':''}{i.source==='pinterest'?'ذخیره '+fa(i.saves)+' · واکنش '+fa(i.likes)+' · نظر '+fa(i.comments):'افزوده‌شده دستی'} · {day(i.created_at)}</small>

@@ -2,6 +2,7 @@ import { env } from "../../../lib/server-env";
 import { member } from "../../../lib/members";
 import { sameOrigin } from "../../../lib/same-origin";
 import { sniffImage } from "../../../lib/image";
+import { removeThumbs } from "../../../lib/thumbs";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +86,8 @@ export async function POST(req: Request) {
     } else if (b.action === "hide") {
       if (!canManage(u)) throw Error("403");
       await q("UPDATE ideas SET hidden=1 WHERE id=?", id).run();
-      await env.BUCKET.delete(id); // row stays hidden, so the same post is never added again
+      await env.BUCKET.delete(id);
+      removeThumbs(id); // row stays hidden, so the same post is never added again
     } else throw Error("invalid");
     return Response.json({ ok: true });
   } catch (e) {
