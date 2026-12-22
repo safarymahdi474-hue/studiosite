@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {useRouter} from 'next/navigation';
 import {Download,X,ExternalLink,Plus,Check} from 'lucide-react';
-import {Button,SegmentedControl} from 'glisse';
+import {Button,SegmentedControl} from '../components/vuno-ui';
 
 const fa=(n:any)=>Number(n||0).toLocaleString('fa-IR');
 const day=(v:any)=>v?new Date(v).toLocaleDateString('fa-IR'):'—';
@@ -9,6 +10,7 @@ const CATS:[string,string][]=[['bag','کیف'],['shoe','کفش'],['hat','کلا�
 const SORTS:[string,string][]=[['new','جدیدترین اضافه‌شده'],['used','استفاده‌شده'],['unused','استفاده‌نشده']];
 
 export default function IdeasPanel({canManage}:{canManage:boolean}){
+  const router=useRouter();
   const [ideas,setIdeas]=useState<any[]>([]),[bot,setBot]=useState<any>(null),[sort,setSort]=useState('new'),[cat,setCat]=useState('all');
   const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[adding,setAdding]=useState(false);
   const [error,setError]=useState(''),[info,setInfo]=useState('');
@@ -16,7 +18,7 @@ export default function IdeasPanel({canManage}:{canManage:boolean}){
   async function load(){
     try{
       const r=await fetch('/api/ideas');
-      if(r.status===401){location.href='/login';return}
+      if(r.status===401){router.replace('/login');return}
       const d:any=await r.json();if(!r.ok)throw Error(d.error);
       setIdeas(d.ideas);setBot(d.bot);setLoaded(true);
     }catch(e:any){setError(e.message||'خطا در دریافت اطلاعات.');setLoaded(true)}

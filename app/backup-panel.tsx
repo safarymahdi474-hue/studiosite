@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {useRouter} from 'next/navigation';
 import {Download,Archive} from 'lucide-react';
-import {Button,Progress} from 'glisse';
+import {Button,Progress} from '../components/vuno-ui';
 
 const mb=(n:number)=>(n/1048576).toLocaleString('fa-IR',{maximumFractionDigits:1})+' مگابایت';
 const fa=(n:any)=>Number(n||0).toLocaleString('fa-IR');
@@ -27,6 +28,7 @@ function sendChunk(url:string,blob:Blob,onProgress:(loaded:number)=>void){
 }
 
 export default function BackupPanel(){
+  const router=useRouter();
   const [info,setInfo]=useState<any>(null),[file,setFile]=useState<File|null>(null),[word,setWord]=useState('');
   const [busy,setBusy]=useState(false),[pct,setPct]=useState(0),[stage,setStage]=useState(''),[msg,setMsg]=useState(''),[err,setErr]=useState('');
 
@@ -66,7 +68,7 @@ export default function BackupPanel(){
           misses=0;
           if(d.state==='done'){
             setMsg('بازگردانی انجام شد: '+fa(d.counts?.users)+' کاربر، '+fa(d.counts?.projects)+' پروژه، '+fa(d.counts?.ideas)+' ایده و '+fa(d.counts?.files)+' فایل. تا چند ثانیه‌ی دیگر به صفحه‌ی ورود می‌روید؛ با یکی از حساب‌های داخل بکاپ وارد شوید.'+(d.safety===false?' (نسخه‌ی ایمنی از وضعیت قبلی ساخته نشد، چون فضای Volume کم بود.)':''));
-            setStage('');setTimeout(()=>{location.href='/login'},5000);return;
+            setStage('');setTimeout(()=>{router.replace('/login')},5000);return;
           }
           if(d.state==='error')return fail(d.error||'بازگردانی ناموفق بود؛ اطلاعات فعلی سایت دست‌نخورده ماند.');
         }catch{if(++misses>=30)return fail('ارتباط با سرور قطع شد. بعد از چند دقیقه صفحه را رفرش کنید و وضعیت سایت را بررسی کنید.')}
@@ -79,7 +81,7 @@ export default function BackupPanel(){
       <h2><Archive size={20}/> بکاپ کامل از سایت</h2>
       <p>یک فایل فشرده که همه‌ی اطلاعات را دارد: کاربران و رمزها، پروژه‌ها، کارفرماها، امور مالی، فایل‌ها و عکس‌ها، پرامپت‌ها، اعلان‌ها و ایده‌های تبلیغاتی (با عکس‌هایشان).</p>
       {info&&<small>حجم تقریبی اطلاعات: دیتابیس {mb(info.dbBytes)} + {fa(info.files)} فایل ({mb(info.uploadBytes)})</small>}
-      <Button variant="filled" icon={<Download/>} onClick={()=>{location.href='/api/backup'}}>دریافت بکاپ</Button>
+      <a className="vuno-button primary" href="/api/backup"><Download size={16}/>دریافت بکاپ</a>
       <small>ساخت فایل ممکن است چند لحظه طول بکشد. فایل را جای امنی نگه دارید، چون شامل همه‌ی اطلاعات سایت است.</small>
     </section>
 

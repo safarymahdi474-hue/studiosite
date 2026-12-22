@@ -1,7 +1,9 @@
 'use client';
 import {useState} from 'react';
-import {Button} from 'glisse';
+import {useRouter} from 'next/navigation';
+import {Button} from '../../components/vuno-ui';
 export default function LoginForm({firstUser}:{firstUser:boolean}){
+  const router=useRouter();
   const [mode,setMode]=useState<'login'|'register'>(firstUser?'register':'login');
   const [error,setError]=useState('');const [busy,setBusy]=useState(false);
   async function submit(e:React.FormEvent<HTMLFormElement>){
@@ -10,7 +12,7 @@ export default function LoginForm({firstUser}:{firstUser:boolean}){
     try{
       const r=await fetch('/api/auth/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(f))});
       const d:any=await r.json();if(!r.ok)throw Error(d.error);
-      location.href='/';
+      router.replace('/');
     }catch(err:any){setError(err.message||'خطا در ارتباط با سرور.');setBusy(false)}
   }
   return <main className="auth-wrap"><form className="auth-card" onSubmit={submit}>
