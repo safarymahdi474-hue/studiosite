@@ -10,4 +10,4 @@
 
 راهنمای راه‌اندازی روی Railway: `DEPLOY_RAILWAY_FA.md` — تاریخچه‌ی نسخه‌ها: `CHANGELOG_FA.md`
 
-فناوری: Next.js 16، React، TypeScript، SQLite (`node:sqlite`)، Docker.
+فناوری: Next.js 16، React، TypeScript، SQLite (`node:sqlite`)، Docker. رابط کاربری با کامپوننت‌های محلی و پوسته‌ی مات ادیتوریال ساخته شده است.
