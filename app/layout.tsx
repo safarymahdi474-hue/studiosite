@@ -1,8 +1,9 @@
-import './globals.css';
+import { WorkspaceHost } from "./workspace-host";
+import "./globals.css";
 
 export const metadata = {
-  title: 'VUNO Agency | فضای کار خلاق',
-  description: 'مدیریت یکپارچه پروژه‌ها، آرتیست‌ها و سفارش‌های آژانس',
+  title: "VUNO Agency | فضای کار خلاق",
+  description: "مدیریت یکپارچه پروژه‌ها، آرتیست‌ها و سفارش‌های آژانس",
 };
 
 // Set the saved theme before the first paint to avoid a light/dark flash.
@@ -16,11 +17,31 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <html lang="fa" dir="rtl" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: initTheme }} />
-        <link rel="preload" href="/fonts/zain-300.ttf" as="font" type="font/ttf" crossOrigin="anonymous" />
-        <link rel="preload" href="/fonts/zain-500.ttf" as="font" type="font/ttf" crossOrigin="anonymous" />
-        <link rel="preload" href="/fonts/mawzoon-regular.otf" as="font" type="font/otf" crossOrigin="anonymous" />
+        <link
+          rel="preload"
+          href="/fonts/zain-800.ttf"
+          as="font"
+          type="font/ttf"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/zain-500.ttf"
+          as="font"
+          type="font/ttf"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/mawzoon-regular.otf"
+          as="font"
+          type="font/otf"
+          crossOrigin="anonymous"
+        />
       </head>
-      <body>{children}</body>
+      <body>
+        <WorkspaceHost>{children}</WorkspaceHost>
+      </body>
     </html>
   );
 }
