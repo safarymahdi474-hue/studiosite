@@ -9,7 +9,7 @@ Editorial and tactile, inspired by the visual language of the supplied VUNO agen
 - Warm ivory paper surfaces and a quiet, ink-led hierarchy.
 - Terracotta is the single brand accent; semantic status colors remain reserved for status.
 - Fine rules and restrained borders replace floating glass panels.
-- Serif-led display headings where glyph coverage permits; Vazirmatn remains the reliable Persian UI face.
+- Zain is the primary interface family for navigation, body copy, controls, labels, and data. Mawzoon is the display family for page and section headings. MF Sadu is loaded only as a per-glyph fallback because the supplied Zain and Mawzoon files omit several Persian codepoints.
 - Large, calm spacing; square or lightly squared corners; no decorative glow, blur, or glass.
 - Dark mode is a matte charcoal adaptation of the same system, not a separate visual language.
 
@@ -28,7 +28,7 @@ Editorial and tactile, inspired by the visual language of the supplied VUNO agen
 ## Interaction principles
 
 - Internal navigation uses Next.js client navigation; do not trigger full document reloads for ordinary section changes.
-- Motion is short, interruptible, and functional. No continuous decorative movement or long entrance sequences.
+- Motion is short, interruptible, and functional: 150–200 ms for section continuity, with the workspace shell and cached data retained across route changes. No white flash, continuous decorative movement, or long entrance sequences.
 - Honor `prefers-reduced-motion`.
 - Keep all existing product workflows, data, permissions, and factual copy intact.
 - Dialogs use opaque surfaces and a clear close action.
@@ -37,3 +37,10 @@ Editorial and tactile, inspired by the visual language of the supplied VUNO agen
 ## Avoid
 
 Glassmorphism, `backdrop-filter`, blurred surfaces, glowing shadows, animated gradients, excessive rounded pills, nested cards, decorative metric tiles, and slow page transitions.
+
+## Typography roles
+
+- UI/body: Zain 300; controls and emphasis: Zain 500/800.
+- Display headings: Mawzoon Normal.
+- Missing Persian glyphs: MF Sadu fallback only; do not replace Zain or Mawzoon as the primary families.
+- Font files are self-hosted under `public/fonts`; no runtime Google Fonts dependency.
