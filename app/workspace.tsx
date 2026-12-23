@@ -1,4 +1,27 @@
 "use client";
+import { uniqueRows } from "../lib/unique";
+const invoiceUrl = (kind: string, id: string) =>
+  "/api/invoices?" + new URLSearchParams({ kind, id }).toString();
+function InvoiceLink({
+  kind,
+  id,
+  label = "دانلود Excel",
+}: {
+  kind: string;
+  id: string;
+  label?: string;
+}) {
+  return (
+    <a
+      className="vuno-button secondary"
+      download
+      href={invoiceUrl(kind, id)}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {label}
+    </a>
+  );
+}
 import {
   memo,
   useLayoutEffect,
@@ -339,7 +362,25 @@ export default function Workspace({ section }: { section: string }) {
       }
       const d: any = await r.json();
       if (!r.ok) throw Error(d.error);
-      if (request === latestLoad.current) S(d);
+      if (request === latestLoad.current) {
+        for (const key of [
+          "projects",
+          "employers",
+          "users",
+          "invoices",
+          "artistInvoices",
+          "artistItems",
+          "library",
+          "notifications",
+          "requests",
+          "files",
+          "board",
+          "audit",
+        ]) {
+          if (Array.isArray(d[key])) d[key] = uniqueRows(d[key]);
+        }
+        S(d);
+      }
     } catch (e: any) {
       if (request === latestLoad.current) E(e.message);
     }
@@ -368,6 +409,15 @@ export default function Workspace({ section }: { section: string }) {
       });
       const d: any = await r.json();
       if (!r.ok) throw Error(d.error);
+      if (d.file) {
+        setPeriod("all");
+        const a = document.createElement("a");
+        a.href = invoiceUrl(d.file.kind, d.file.id);
+        a.download = "";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
       await load();
       M("");
       N("تغییرات با موفقیت ذخیره شد");
@@ -380,11 +430,18 @@ export default function Workspace({ section }: { section: string }) {
       B(false);
     }
   }
+  const manualId = useRef("");
   function submit(e: any) {
     e.preventDefault();
     const b: any = Object.fromEntries(new FormData(e.target));
     if (modal === "project") createProject(b);
-    else act({ ...b, action: modal, id: selected?.id });
+    else
+      act({
+        ...b,
+        action: modal,
+        id: selected?.id,
+        requestId: modal === "artist_item_add" ? manualId.current : undefined,
+      });
   }
   const u = data?.user,
     admin = u?.roles.includes("admin"),
@@ -486,7 +543,11 @@ export default function Workspace({ section }: { section: string }) {
         const d = await r.json();
         S((prev: any) =>
           prev
-            ? { ...prev, user: d.user, notifications: d.notifications }
+            ? {
+                ...prev,
+                user: d.user,
+                notifications: uniqueRows(d.notifications || []),
+              }
             : prev,
         );
       }
@@ -551,6 +612,7 @@ export default function Workspace({ section }: { section: string }) {
     return cleanup;
   }, [isArtist, u?.whips]);
   const start = (m: string, p: any = null) => {
+    if (m === "artist_item_add") manualId.current = crypto.randomUUID();
     clearPhotos();
     P(p);
     M(m);
@@ -567,6 +629,9 @@ export default function Workspace({ section }: { section: string }) {
       (section === "prompts" ? l.kind === "prompt" : l.kind !== "prompt") &&
       (category === "همه" || l.category === category) &&
       matches(l.title, l.prompt, l.user_name),
+  );
+  const activeArtists = (data?.artistInvoices || []).filter(
+    (i: any) => i.status === "open" && i.count > 0,
   );
   const invoices = (data?.invoices || []).filter(
     (i: any) =>
@@ -1023,7 +1088,7 @@ export default function Workspace({ section }: { section: string }) {
                     </div>
                   </>
                 )}
-                {section === "invoices" && (
+                {section === "invoices" && admin && (
                   <section className="panel">
                     <div className="panelhead">
                       <h2>دوره‌های مالی</h2>
@@ -1053,11 +1118,16 @@ export default function Workspace({ section }: { section: string }) {
                           <b>{i.employer_name}</b>
                           <small>
                             {date(i.created)} • {num(i.count)} ردیف •{" "}
-                            {i.status === "open" ? "دوره جاری" : "بایگانی‌شده"}
+                            {i.status === "open"
+                              ? "دوره جاری"
+                              : "بسته‌شده در " + date(i.closed)}
                           </small>
                         </div>
                         <strong dir="ltr">{usd(i.total)}</strong>
-                        {i.status === "open" && (
+                        {i.status === "closed" && (
+                          <InvoiceLink kind="customer" id={i.id} />
+                        )}
+                        {i.status === "open" && i.count > 0 && (
                           <Button
                             disabled={busy}
                             onClick={() => {
@@ -1066,7 +1136,12 @@ export default function Workspace({ section }: { section: string }) {
                                   `فاکتور ${i.employer_name} به مبلغ ${usd(i.total)} بسته و بایگانی شود؟ سوابق حذف نمی‌شوند و بازگشایی در این نسخه ممکن نیست.`,
                                 )
                               )
-                                act({ action: "close", id: i.id });
+                                act({
+                                  action: "close",
+                                  id: i.id,
+                                  total: i.total,
+                                  count: i.count,
+                                });
                             }}
                           >
                             بستن دوره
@@ -1392,6 +1467,38 @@ export default function Workspace({ section }: { section: string }) {
                     <div className="panelhead">
                       <h2>فاکتور آرتیست‌ها</h2>
                       <span>مبالغ به دلار</span>
+                      {activeArtists.length > 0 && (
+                        <Button
+                          disabled={busy}
+                          onClick={() => {
+                            const periods = activeArtists.map(
+                              ({ id, count, total }: any) => ({
+                                id,
+                                count,
+                                total,
+                              }),
+                            );
+                            if (
+                              confirm(
+                                "همه دوره‌های غیرخالی آرتیست‌ها به مبلغ " +
+                                  usd(
+                                    periods.reduce(
+                                      (s: number, i: any) => s + i.total,
+                                      0,
+                                    ),
+                                  ) +
+                                  " بسته شوند؟",
+                              )
+                            )
+                              void act({
+                                action: "artist_group_close",
+                                periods,
+                              });
+                          }}
+                        >
+                          بستن گروهی و دانلود Excel
+                        </Button>
+                      )}
                       <Button
                         variant="filled"
                         icon={<Plus />}
@@ -1400,7 +1507,7 @@ export default function Workspace({ section }: { section: string }) {
                         ثبت کار انجام‌شده
                       </Button>
                     </div>
-                    {data.artistInvoices.map((i: any) => {
+                    {data.artistInvoices.map((i: any, index: number) => {
                       const items = data.artistItems.filter(
                         (x: any) => x.invoice_id === i.id,
                       );
@@ -1422,6 +1529,22 @@ export default function Workspace({ section }: { section: string }) {
                               </small>
                             </div>
                             <strong dir="ltr">{usd(i.total)}</strong>
+                            {i.status === "closed" && (
+                              <div>
+                                <InvoiceLink kind="artist" id={i.id} />
+                                {i.batch_id &&
+                                  index ===
+                                    data.artistInvoices.findIndex(
+                                      (v: any) => v.batch_id === i.batch_id,
+                                    ) && (
+                                    <InvoiceLink
+                                      kind="group"
+                                      id={i.batch_id}
+                                      label="گزارش گروهی"
+                                    />
+                                  )}
+                              </div>
+                            )}
                             {i.status === "open" && i.count > 0 && (
                               <Button
                                 disabled={busy}
@@ -1434,6 +1557,8 @@ export default function Workspace({ section }: { section: string }) {
                                   )
                                     act({
                                       action: "artist_invoice_close",
+                                      total: i.total,
+                                      count: i.count,
                                       id: i.id,
                                     });
                                 }}
@@ -1448,12 +1573,13 @@ export default function Workspace({ section }: { section: string }) {
                                 <div className="row sub" key={x.id}>
                                   <div>
                                     <b>{x.title}</b>
-                                    {x.project_title && (
+                                    <small>{date(x.created)}</small>
+                                    {!x.automatic && x.project_title && (
                                       <small>پروژه: {x.project_title}</small>
                                     )}
                                   </div>
                                   <strong dir="ltr">{usd(x.amount)}</strong>
-                                  {i.status === "open" && (
+                                  {i.status === "open" && !x.automatic && (
                                     <Button
                                       destructive
                                       icon={<X />}
@@ -1820,12 +1946,20 @@ export default function Workspace({ section }: { section: string }) {
                   پروژه‌ی مرتبط (اختیاری)
                   <select name="project_id" defaultValue="">
                     <option value="">بدون پروژه</option>
-                    {(data.projects || []).map((p: any) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title}
-                        {p.artist_name ? " — " + p.artist_name : ""}
-                      </option>
-                    ))}
+                    {(data.projects || [])
+                      .filter(
+                        (p: any) =>
+                          p.status === "done" &&
+                          !data.artistItems.some(
+                            (x: any) => x.project_id === p.id,
+                          ),
+                      )
+                      .map((p: any) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                          {p.artist_name ? " — " + p.artist_name : ""}
+                        </option>
+                      ))}
                   </select>
                 </label>
               </>
